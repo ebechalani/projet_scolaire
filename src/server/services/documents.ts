@@ -182,3 +182,21 @@ export async function deleteDocument(db: Db, actor: Actor, projectId: string, do
     documentId,
   ]);
 }
+
+/** Marque un document comme finalisé (ou le repasse en projet). */
+export async function setDocumentStatus(
+  db: Db,
+  actor: Actor,
+  projectId: string,
+  documentId: string,
+  status: "brouillon" | "finalise",
+): Promise<void> {
+  const { access } = await loadVisibleProject(db, actor, projectId, { lock: true });
+  if (!access.isTeam) throw refuse("Seule l'équipe du projet peut modifier les documents.");
+  const rows = await db.query(
+    `update documents set status = $4, updated_by = $5, updated_at = now()
+      where school_id = $1 and project_id = $2 and id = $3 returning title`,
+    [actor.schoolId, projectId, documentId, status, actor.memberId],
+  );
+  if (rows.length === 0) throw introuvable("Document introuvable.");
+}

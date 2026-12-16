@@ -1,0 +1,379 @@
+import Link from "next/link";
+import { Alert, Card, Empty, PageHeader, StatusBadge } from "@/components/ui";
+import {
+  addDays,
+  formatDateLong,
+  formatMonthYear,
+  formatTime,
+  isIsoDate,
+  JOURS_COURTS,
+  monthGrid,
+  parseIso,
+  startOfWeek,
+  todayIn,
+} from "@/domain/dates";
+import { ACTION_TYPE_LABELS, ACTION_TYPES } from "@/domain/referentiel";
+import { asActor, hasRole } from "@/server/actor";
+import { requireActor } from "@/server/auth/session";
+import {
+  CALENDAR_KIND_LABELS,
+  countViews,
+  LIST_VIEW_LABELS,
+  listCalendar,
+  listProjects,
+  type CalendarEvent,
+  type CalendarKind,
+  type ListView,
+} from "@/server/services/projects";
+import { loadReferentials } from "@/server/services/referentials";
+
+export const metadata = { title: "Calendrier" };
+
+type View = "mois" | "semaine" | "liste";
+const VIEW_LABELS: Record<View, string> = { mois: "Mois", semaine: "Semaine", liste: "Liste" };
+
+/** Seuil indicatif (réglage de l'application, pas une règle officielle). */
+const BUSY_THRESHOLD = 3;
+
+const KIND_STYLE: Record<CalendarKind, { symbol: string; className: string; short: string }> = {
+  confirme: { symbol: "✓", className: "border-solid border-emerald-600 bg-emerald-50 text-emerald-950", short: "Confirmé" },
+  previsionnel: { symbol: "◔", className: "border-dashed border-blue-600 bg-blue-50 text-blue-950", short: "Prévisionnel" },
+  brouillon: { symbol: "✎", className: "border-dotted border-slate-500 bg-slate-50 text-slate-800", short: "Brouillon" },
+};
+
+function slot(event: CalendarEvent, day: string): string {
+  const first = day === event.startDate;
+  const last = day === event.endDate;
+  if (first && last && event.startTime && event.endTime) return `${formatTime(event.startTime)} – ${formatTime(event.endTime)}`;
+  if (first && event.startTime) return `dès ${formatTime(event.startTime)}`;
+  if (last && event.endTime && !first) return `jusqu'à ${formatTime(event.endTime)}`;
+  return first && last ? "Journée" : "Suite";
+}
+
+function EventChip({ event, day, detailed = false }: { event: CalendarEvent; day: string; detailed?: boolean }) {
+  const style = KIND_STYLE[event.kind];
+  const description = [
+    style.short,
+    event.actionType ? ACTION_TYPE_LABELS[event.actionType] : null,
+    event.classNames.join(", ") || null,
+    event.location,
+    event.organizerName,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const body = (
+    <>
+      <span className="font-semibold">
+        <span aria-hidden="true">{style.symbol} </span>
+        <span className="sr-only">{style.short} : </span>
+        {slot(event, day)}
+      </span>{" "}
+      {event.title}
+      {detailed ? <span className="mt-0.5 block text-xs opacity-90">{description}</span> : null}
+    </>
+  );
+  const className = `block rounded border-2 px-1.5 py-1 text-xs leading-snug ${style.className}`;
+  return event.canOpen ? (
+    <Link href={`/fiches/${event.id}`} prefetch={false} title={description} className={`${className} hover:brightness-95`}>
+      {body}
+    </Link>
+  ) : (
+    <span title={description} className={className}>
+      {body}
+    </span>
+  );
+}
+
+export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const actor = await requireActor();
+  const params = await searchParams;
+  const get = (key: string) => (typeof params[key] === "string" ? (params[key] as string) : "");
+  const today = todayIn(actor.school.timezone);
+  const anchor = isIsoDate(get("date")) ? get("date") : today;
+  const explicitView = (["mois", "semaine", "liste"] as View[]).find((v) => v === get("vue")) ?? null;
+  const view: View = explicitView ?? "mois";
+  const filters = { levelId: get("niveau"), classId: get("classe"), actionType: get("type"), kind: get("etat") };
+  const canCreate = hasRole(actor, "enseignant");
+
+  const anchorDate = parseIso(anchor);
+  const year = anchorDate.getUTCFullYear();
+  const month = anchorDate.getUTCMonth() + 1;
+  const weeks = monthGrid(year, month);
+  const weekStart = startOfWeek(anchor);
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  const monthStart = `${year}-${String(month).padStart(2, "0")}-01`;
+  const monthEnd = addDays(month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`, -1);
+  const from = view === "semaine" ? weekDays[0] : weeks[0][0];
+  const to = view === "semaine" ? weekDays[6] : weeks[weeks.length - 1][6];
+
+  const data = await asActor(actor, async (db) => ({
+    events: await listCalendar(db, actor, from, to, filters),
+    counts: await countViews(db, actor),
+    refs: await loadReferentials(db, actor),
+    toValidate: await listProjects(db, actor, "a-valider"),
+    toComplete: await listProjects(db, actor, "a-completer"),
+  }));
+  const { events, counts, refs } = data;
+
+  const byDay = new Map<string, CalendarEvent[]>();
+  for (const event of events) {
+    for (let day = event.startDate < from ? from : event.startDate; day <= event.endDate && day <= to; day = addDays(day, 1)) {
+      const list = byDay.get(day) ?? [];
+      list.push(event);
+      byDay.set(day, list);
+    }
+  }
+  const isBusy = (day: string) => (byDay.get(day)?.length ?? 0) >= BUSY_THRESHOLD;
+
+  const href = (changes: Record<string, string>) => {
+    const next = new URLSearchParams();
+    const current: Record<string, string> = { vue: explicitView ?? "", date: get("date"), niveau: filters.levelId, classe: filters.classId, type: filters.actionType, etat: filters.kind };
+    for (const [key, value] of Object.entries({ ...current, ...changes })) if (value) next.set(key, value);
+    const query = next.toString();
+    return query ? `/accueil?${query}` : "/accueil";
+  };
+  const previous = view === "semaine" ? addDays(weekStart, -7) : addDays(monthStart, -1).slice(0, 8) + "01";
+  const following = view === "semaine" ? addDays(weekStart, 7) : addDays(monthEnd, 1);
+  const periodTitle =
+    view === "semaine" ? `Semaine du ${formatDateLong(weekDays[0])} au ${formatDateLong(weekDays[6])}` : formatMonthYear(year, month);
+
+  const agendaDays = (view === "semaine" ? weekDays : weeks.flat().filter((d) => d >= monthStart && d <= monthEnd)).filter((d) => byDay.has(d));
+  const urgent = [
+    ...data.toValidate.map((p) => ({ ...p, reason: "Dossier reçu, à ouvrir et à examiner" })),
+    ...data.toComplete.map((p) => ({ ...p, reason: p.nextAction })),
+  ].slice(0, 6);
+  const counterViews: Exclude<ListView, "toutes">[] = ["mes-fiches", "a-valider", "en-cours", "a-completer", "validees"];
+  const levelName = (id: string) => refs.levels.find((l) => l.id === id)?.name ?? "";
+
+  const agenda = (
+    <div className="space-y-4">
+      {agendaDays.length === 0 ? (
+        <Empty>Aucune action sur cette période avec ces filtres.</Empty>
+      ) : (
+        agendaDays.map((day) => (
+          <section key={day} aria-label={formatDateLong(day)}>
+            <h3 className="mb-1.5 flex flex-wrap items-center gap-2 text-sm font-semibold capitalize text-slate-900">
+              {formatDateLong(day)}
+              {day === today ? <span className="rounded bg-brand px-1.5 py-0.5 text-xs font-bold normal-case text-white">Aujourd&apos;hui</span> : null}
+              {isBusy(day) ? <span className="rounded border border-amber-500 bg-amber-50 px-1.5 py-0.5 text-xs font-semibold normal-case text-amber-900">⚠ Période chargée</span> : null}
+            </h3>
+            <ul className="space-y-1.5">
+              {byDay.get(day)!.map((event) => (
+                <li key={event.id}>
+                  <EventChip event={event} day={day} detailed />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      <PageHeader
+        title="Calendrier des actions"
+        subtitle={`Nous sommes le ${formatDateLong(today)}. Le calendrier montre les actions de l'établissement ; le détail d'un dossier reste réservé aux personnes autorisées.`}
+        actions={
+          canCreate ? (
+            <Link href="/fiches/nouvelle" className="btn-primary">
+              Nouvelle fiche action
+            </Link>
+          ) : null
+        }
+      />
+
+      <section aria-label="Mes compteurs" className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-5">
+        {counterViews.map((v) => (
+          <Link key={v} href={`/fiches?vue=${v}`} className="card block p-3 hover:border-brand">
+            <span className="block text-2xl font-bold text-slate-900">{counts[v]}</span>
+            <span className="block text-sm text-slate-700">{LIST_VIEW_LABELS[v]}</span>
+          </Link>
+        ))}
+      </section>
+
+      {urgent.length > 0 ? (
+        <div className="mb-6">
+          <Card title="Actions attendues de ma part">
+            <ul className="divide-y divide-slate-200">
+              {urgent.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <span>
+                    <Link href={`/fiches/${p.id}`} prefetch={false} className="link">
+                      {p.title || "(sans titre)"}
+                    </Link>{" "}
+                    — {p.reason}
+                  </span>
+                  <StatusBadge label={p.statusLabel} />
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      ) : null}
+
+      <Card
+        title={<span className="capitalize">{periodTitle}</span>}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href={href({ date: previous })} className="btn-secondary" aria-label="Période précédente">
+              ← Précédent
+            </Link>
+            <Link href={href({ date: "" })} className="btn-secondary">
+              Aujourd&apos;hui
+            </Link>
+            <Link href={href({ date: following })} className="btn-secondary" aria-label="Période suivante">
+              Suivant →
+            </Link>
+          </div>
+        }
+      >
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <nav aria-label="Vue du calendrier" className="flex gap-1">
+            {(Object.keys(VIEW_LABELS) as View[]).map((v) => (
+              <Link
+                key={v}
+                href={href({ vue: v })}
+                aria-current={explicitView === v ? "page" : undefined}
+                className={`rounded-md border px-3 py-1.5 text-sm font-medium ${explicitView === v || (!explicitView && v === "mois") ? "border-brand bg-brand text-white" : "border-slate-300 bg-white text-slate-800"}`}
+              >
+                {VIEW_LABELS[v]}
+              </Link>
+            ))}
+          </nav>
+          <form action="/accueil" className="flex flex-wrap items-end gap-2 text-sm">
+            {explicitView ? <input type="hidden" name="vue" value={explicitView} /> : null}
+            {get("date") ? <input type="hidden" name="date" value={get("date")} /> : null}
+            <label>
+              <span className="label">Niveau</span>
+              <select name="niveau" defaultValue={filters.levelId} className="input">
+                <option value="">Tous</option>
+                {refs.levels.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="label">Classe</span>
+              <select name="classe" defaultValue={filters.classId} className="input">
+                <option value="">Toutes</option>
+                {refs.classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {levelName(c.levelId)} — {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="label">Type</span>
+              <select name="type" defaultValue={filters.actionType} className="input">
+                <option value="">Tous</option>
+                {ACTION_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {ACTION_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="label">Statut</span>
+              <select name="etat" defaultValue={filters.kind} className="input">
+                <option value="">Tous</option>
+                {(Object.keys(CALENDAR_KIND_LABELS) as CalendarKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {KIND_STYLE[k].short}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" className="btn-secondary">
+              Filtrer
+            </button>
+          </form>
+        </div>
+
+        {view === "liste" ? (
+          agenda
+        ) : (
+          <>
+            {/* Sur petit écran, l'agenda remplace la grille tant qu'aucune vue n'est choisie. */}
+            <div className={explicitView ? "hidden" : "md:hidden"}>{agenda}</div>
+            <div className={explicitView ? "overflow-x-auto" : "hidden md:block"}>
+              <table className="w-full min-w-[840px] table-fixed border-collapse text-sm">
+                <thead>
+                  <tr>
+                    {JOURS_COURTS.map((j) => (
+                      <th key={j} scope="col" className="border border-slate-200 bg-slate-50 px-2 py-1.5 text-left text-xs font-semibold uppercase text-slate-600">
+                        {j}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {(view === "semaine" ? [weekDays] : weeks).map((week) => (
+                    <tr key={week[0]}>
+                      {week.map((day) => {
+                        const outside = view === "mois" && (day < monthStart || day > monthEnd);
+                        const dayEvents = byDay.get(day) ?? [];
+                        return (
+                          <td key={day} className={`h-28 border border-slate-200 p-1 align-top ${outside ? "bg-slate-50 text-slate-400" : "bg-white"}`}>
+                            <div className="mb-1 flex items-center justify-between gap-1">
+                              <span className={`text-xs font-semibold ${day === today ? "rounded bg-brand px-1.5 py-0.5 text-white" : ""}`}>
+                                <span className="sr-only">{formatDateLong(day)}</span>
+                                <span aria-hidden="true">{parseIso(day).getUTCDate()}</span>
+                              </span>
+                              {canCreate ? (
+                                <Link
+                                  href={`/fiches/nouvelle?date=${day}`}
+                                  className="rounded px-1.5 text-sm font-bold text-slate-500 hover:bg-slate-100 hover:text-brand"
+                                  title={`Nouvelle fiche action le ${formatDateLong(day)}`}
+                                  aria-label={`Nouvelle fiche action le ${formatDateLong(day)}`}
+                                >
+                                  +
+                                </Link>
+                              ) : null}
+                            </div>
+                            {isBusy(day) ? <p className="mb-1 text-[11px] font-semibold text-amber-800">⚠ Période chargée</p> : null}
+                            <ul className="space-y-1">
+                              {dayEvents.map((event) => (
+                                <li key={event.id}>
+                                  <EventChip event={event} day={day} detailed={view === "semaine"} />
+                                </li>
+                              ))}
+                            </ul>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-slate-700">
+          <span className="font-semibold">Légende :</span>
+          {(Object.keys(KIND_STYLE) as CalendarKind[]).map((k) => (
+            <span key={k} className={`rounded border-2 px-1.5 py-0.5 ${KIND_STYLE[k].className}`}>
+              <span aria-hidden="true">{KIND_STYLE[k].symbol} </span>
+              {CALENDAR_KIND_LABELS[k]}
+            </span>
+          ))}
+          <span>⚠ Période chargée : au moins {BUSY_THRESHOLD} actions le même jour (repère indicatif).</span>
+        </div>
+      </Card>
+
+      {!canCreate && urgent.length === 0 && events.length === 0 ? (
+        <div className="mt-6">
+          <Alert tone="neutral" title="Rien à signaler">
+            <p>Aucune action n&apos;est attendue de votre part pour le moment.</p>
+          </Alert>
+        </div>
+      ) : null}
+    </>
+  );
+}

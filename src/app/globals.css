@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+:root {
+  /* Couleur de l'établissement : remplacée par la valeur paramétrée. */
+  --brand: #1d4ed8;
+}
+
+@theme inline {
+  --color-brand: var(--brand);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: #f1f5f9;
+  color: #0f172a;
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--brand) 60%, white);
+  outline-offset: 2px;
+}
+
+.input {
+  @apply block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:bg-slate-100 disabled:text-slate-500;
+}
+
+.label {
+  @apply mb-1 block text-sm font-medium text-slate-800;
+}
+
+.hint {
+  @apply mt-1 text-xs text-slate-600;
+}
+
+.btn-primary,
+.btn-secondary,
+.btn-danger,
+.btn-ghost {
+  @apply inline-flex items-center justify-center gap-2 rounded-md border border-transparent px-3.5 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+}
+.btn-primary {
+  @apply bg-brand text-white hover:brightness-110;
+}
+.btn-secondary {
+  @apply border-slate-300 bg-white text-slate-800 hover:bg-slate-50;
+}
+.btn-danger {
+  @apply border-red-300 bg-white text-red-700 hover:bg-red-50;
+}
+.btn-ghost {
+  @apply text-slate-700 hover:bg-slate-100;
+}
+
+.card {
+  @apply rounded-lg border border-slate-200 bg-white shadow-sm;
+}
+
+.link {
+  @apply font-medium text-brand underline underline-offset-2 hover:no-underline;
+}
+
+@media print {
+  body {
+    background: white;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
