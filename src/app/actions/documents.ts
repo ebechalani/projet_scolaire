@@ -6,23 +6,40 @@ import { act, text, type ActionState } from "@/server/action";
 import { asActor } from "@/server/actor";
 import { requireActor } from "@/server/auth/session";
 import { AppError } from "@/server/errors";
-import { deleteDocument, prepareCirculaire, saveDocument, setDocumentStatus } from "@/server/services/documents";
+import { deleteDocument, prepareDocument, rewriteDocumentSelection, saveDocument, setDocumentStatus } from "@/server/services/documents";
+import type { DocumentKind } from "@/domain/referentiel";
 
 export type PreparedDocument =
-  | { ok: true; title: string; content: string; origin: "ia" | "gabarit"; model: string | null; notice: string }
+  | { ok: true; kind: DocumentKind; title: string; content: string; origin: "ia" | "gabarit"; model: string | null; notice: string }
   | { ok: false; error: string };
 
-/** « Préparer une circulaire » : renvoie une proposition, sans rien enregistrer. */
-export async function prepareCirculaireAction(projectId: string): Promise<PreparedDocument> {
+/** « Préparer un document » : renvoie une proposition, sans rien enregistrer. */
+export async function prepareDocumentAction(projectId: string, kind: string): Promise<PreparedDocument> {
   const actor = await requireActor();
   try {
-    const result = await asActor(actor, (db) => prepareCirculaire(db, actor, projectId));
+    const result = await asActor(actor, (db) => prepareDocument(db, actor, projectId, kind));
     return { ok: true, ...result };
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof AppError) return { ok: false, error: error.message };
-    console.error("[circulaire]", error);
+    console.error("[document]", error instanceof Error ? error.message : "erreur inconnue");
     return { ok: false, error: "La préparation du document a échoué." };
+  }
+}
+
+export type RewrittenSelection = { ok: true; text: string; model: string } | { ok: false; error: string };
+
+/** Reformulation d'une sélection : une proposition, que l'utilisateur accepte ou non. */
+export async function rewriteSelectionAction(projectId: string, selection: string, mode: string): Promise<RewrittenSelection> {
+  const actor = await requireActor();
+  try {
+    const result = await asActor(actor, (db) => rewriteDocumentSelection(db, actor, projectId, selection, mode));
+    return { ok: true, ...result };
+  } catch (error) {
+    unstable_rethrow(error);
+    if (error instanceof AppError) return { ok: false, error: error.message };
+    console.error("[reformulation]", error instanceof Error ? error.message : "erreur inconnue");
+    return { ok: false, error: "Le service d'IA n'a pas répondu. Votre texte n'a pas été modifié." };
   }
 }
 

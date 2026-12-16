@@ -46,7 +46,7 @@ export default async function ListsPage() {
                 </li>
               ))}
             </ul>
-            <ActionForm action={saveRefItemAction} className="mt-3 flex flex-wrap items-end gap-2" resetOnSuccess hideSuccess>
+            <ActionForm action={saveRefItemAction} className="mt-3 flex flex-wrap items-end gap-2" hideSuccess>
               <input type="hidden" name="kind" value={kind} />
               <label>
                 <span className="sr-only">{REF_KIND_LABELS[kind].singular}</span>

@@ -53,6 +53,7 @@ export default async function DossierLayout({ children, params }: { children: Re
           { slug: "budget", label: "Budget" },
           { slug: "validations", label: "Validations" },
           { slug: "documents", label: "Documents" },
+          { slug: "taches", label: "Tâches" },
         ]}
       />
       {children}

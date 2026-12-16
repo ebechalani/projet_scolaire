@@ -2,9 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { deleteDocumentAction, documentStatusAction, saveDocumentAction } from "@/app/actions/documents";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { DocumentEditor } from "@/components/document-editor";
 import { FactsPanel } from "@/components/facts-panel";
+import { FindingAlert } from "@/components/findings";
 import { Alert, Badge, Card } from "@/components/ui";
 import { formatInstant } from "@/domain/dates";
+import { DOCUMENT_KIND_LABELS } from "@/domain/referentiel";
 import { asActor } from "@/server/actor";
 import { loadDossier } from "@/server/dossier";
 import { aiConfig } from "@/server/env";
@@ -25,6 +28,8 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   if (!data) notFound();
   const { document, facts } = data;
   const canEdit = dossier.access.isTeam;
+  const aiEnabled = aiConfig().provider !== "aucun";
+  const exportBase = `/api/fiches/${id}/documents/${docId}/export`;
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
@@ -37,11 +42,12 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
         {document.needsReview ? (
           <Alert tone="warning" title="À revérifier">
             <p>
-              La fiche a changé depuis la dernière relecture de ce document (date, lieu, public, transport ou contribution des familles). Comparez le
-              texte avec les informations ci-contre, corrigez-le si besoin, puis enregistrez pour confirmer votre relecture.
+              La fiche a changé depuis la dernière relecture de ce document. Comparez le texte avec les informations ci-contre, corrigez-le si besoin,
+              puis enregistrez pour confirmer votre relecture. Vos corrections ne sont jamais écrasées.
             </p>
           </Alert>
         ) : null}
+        <FindingAlert findings={document.findings} />
         <Card
           title={document.title}
           actions={
@@ -49,14 +55,20 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
               <Badge tone={document.status === "finalise" ? "success" : "neutral"} symbol={document.status === "finalise" ? "✓" : "✎"}>
                 {document.status === "finalise" ? "Finalisé" : "Projet"}
               </Badge>
+              <a href={`${exportBase}?format=docx`} className="btn-secondary" download>
+                Exporter en Word
+              </a>
+              <a href={`${exportBase}?format=pdf`} className="btn-secondary" download>
+                Exporter en PDF
+              </a>
               <Link href={`/fiches/${id}/documents/${docId}/impression`} className="btn-secondary">
-                Aperçu avant impression
+                Imprimer
               </Link>
             </div>
           }
         >
           <p className="mb-3 text-xs text-slate-600">
-            Version {document.versionNo} · créé par {document.createdByName} · modifié le {formatInstant(document.updatedAt, actor.school.timezone)}
+            {DOCUMENT_KIND_LABELS[document.kind]} · version {document.versionNo} · créé par {document.createdByName} · modifié le {formatInstant(document.updatedAt, actor.school.timezone)}
             {document.origin === "gabarit" ? " · généré sans IA" : document.origin === "ia" ? ` · proposé par l'agent IA${document.aiModel ? ` (${document.aiModel})` : ""}` : ""}
           </p>
           {canEdit ? (
@@ -64,14 +76,13 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
               <input type="hidden" name="projectId" value={id} />
               <input type="hidden" name="documentId" value={docId} />
               <input type="hidden" name="kind" value={document.kind} />
-              <label className="block">
-                <span className="label">Titre</span>
-                <input name="title" className="input" defaultValue={document.title} maxLength={200} />
-              </label>
-              <label className="block">
-                <span className="label">Texte</span>
-                <textarea name="content" className="input font-mono" rows={20} defaultValue={document.content} />
-              </label>
+              <DocumentEditor
+                key={`${document.versionNo}`}
+                projectId={id}
+                initialTitle={document.title}
+                initialContent={document.content}
+                aiEnabled={aiEnabled}
+              />
               <SubmitButton>{document.needsReview ? "Enregistrer et confirmer la relecture" : "Enregistrer"}</SubmitButton>
             </ActionForm>
           ) : (
@@ -86,7 +97,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
                 <input type="hidden" name="documentId" value={docId} />
                 <input type="hidden" name="status" value={document.status === "finalise" ? "brouillon" : "finalise"} />
                 <SubmitButton className="btn-secondary">{document.status === "finalise" ? "Repasser à l'état de projet" : "Marquer comme finalisé"}</SubmitButton>
-                <p className="hint">Un document non finalisé s&apos;imprime avec la mention « Projet ».</p>
+                <p className="hint">Un document non finalisé s&apos;imprime et s&apos;exporte avec la mention « Projet ».</p>
               </ActionForm>
               <ActionForm action={deleteDocumentAction}>
                 <input type="hidden" name="projectId" value={id} />
@@ -99,7 +110,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
           </Card>
         ) : null}
       </div>
-      <FactsPanel facts={facts} aiEnabled={aiConfig().provider !== "aucun"} />
+      <FactsPanel facts={facts} aiEnabled={aiEnabled} />
     </div>
   );
 }

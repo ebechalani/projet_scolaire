@@ -4,6 +4,8 @@ import { withDb } from "../db";
 import type { VerifiedProfile } from "../auth/identity";
 import { submitSchoolRequest } from "../services/schools";
 import { asActor } from "../actor";
+import { savePeriod } from "../services/periods";
+import { createTask, saveTaskTemplate } from "../services/tasks";
 import { saveRule } from "../services/workflow-config";
 import {
   actorOf,
@@ -162,6 +164,79 @@ export async function addDemoProjects(world: DemoWorld): Promise<{ autreSortieA:
   return { autreSortieA, sortieB };
 }
 
+/**
+ * Données du deuxième lot pour l'école A : périodes du calendrier, modèles de
+ * tâches et une intervention validée qui perturbe des cours.
+ */
+export async function addLot2Demo(world: DemoWorld): Promise<{ atelier: string }> {
+  const { a, profiles } = world;
+  await asActor(a.admin, async (db) => {
+    await savePeriod(db, a.admin, {
+      label: "Examens blancs de terminale",
+      kind: "bloquee",
+      startDate: "2027-02-08",
+      endDate: "2027-02-12",
+      reason: "Aucune sortie ni intervention pour les terminales pendant les épreuves.",
+      levelIds: [a.levels["Terminale"]],
+    });
+    await savePeriod(db, a.admin, {
+      label: "Conseils de classe du deuxième trimestre",
+      kind: "sensible",
+      startDate: "2027-03-15",
+      endDate: "2027-03-19",
+      reason: "Les enseignants sont très sollicités : évitez si possible les actions qui mobilisent plusieurs collègues.",
+    });
+    await saveTaskTemplate(db, a.admin, { actionType: "sortie", title: "Réserver le transport", description: "Demander un devis puis confirmer la réservation.", daysBefore: 21 });
+    await saveTaskTemplate(db, a.admin, { actionType: "sortie", title: "Transmettre la liste des accompagnateurs à la direction", daysBefore: 7, role: "direction_cycle" });
+    await saveTaskTemplate(db, a.admin, { title: "Informer la vie scolaire des cours perturbés", daysBefore: 10, role: "vie_scolaire" });
+  });
+
+  const lea = await actorOf(profiles["a-enseignante2"], a.schoolId);
+  const karim = await actorOf(profiles["a-enseignant"], a.schoolId);
+  const atelier = await draftFiche(lea, {
+    title: "Atelier théâtre-forum contre le harcèlement",
+    actionType: "intervention",
+    nature: "citoyenne",
+    schoolYearId: a.yearId,
+    objectifs: "Reconnaître une situation de harcèlement et savoir à qui s'adresser.",
+    classIds: [a.classes["6e A"]],
+    headcount: 26,
+    description: "Deux heures d'atelier animées par une compagnie de théâtre, avec mises en situation.",
+    intervenants: "Compagnie Les Voix Libres (deux comédiens)",
+    roomId: a.items["salle:Salle polyvalente"],
+    startDate: "2027-03-04",
+    startTime: "10:00",
+    endTime: "12:00",
+    budgetStatus: "gratuit",
+    perturbations: [
+      {
+        id: "7a1f0c52-3b7e-4a51-9d0e-5c2b6f1a0001",
+        date: "2027-03-04", startTime: "10:00", endTime: "11:00",
+        classId: a.classes["6e A"], teacherId: karim.memberId, teacherName: "", subject: "SVT",
+        needsReplacement: false, note: "Le cours de la 6e A est remplacé par l'atelier.",
+      },
+      {
+        id: "7a1f0c52-3b7e-4a51-9d0e-5c2b6f1a0002",
+        date: "2027-03-04", startTime: "11:00", endTime: "12:00",
+        classId: a.classes["5e A"], teacherId: lea.memberId, teacherName: "", subject: "Histoire-géographie",
+        needsReplacement: true, note: "J'encadre l'atelier : la 5e A est sans enseignante sur ce créneau.",
+      },
+    ],
+  });
+  await submitAs(lea, atelier);
+  await decideAs(await actorOf(profiles["a-direction"], a.schoolId), atelier, "valider", "Accord.");
+  await asActor(lea, async (db) => {
+    await createTask(db, lea, atelier, { title: "Confirmer l'horaire avec la compagnie", dueDate: "2027-02-18" });
+    await createTask(db, lea, atelier, {
+      title: "Préparer la salle polyvalente (chaises en cercle, sonorisation)",
+      assigneeId: karim.memberId,
+      validatorId: lea.memberId,
+      dueDate: "2027-03-03",
+    });
+  });
+  return { atelier };
+}
+
 /** Jeu complet pour la démonstration manuelle (sans effet s'il est déjà installé). */
 export async function seedDemo(): Promise<"installe" | "deja_present"> {
   const already = await withDb({ system: true }, (db) =>
@@ -171,6 +246,7 @@ export async function seedDemo(): Promise<"installe" | "deja_present"> {
 
   const world = await buildDemoWorld();
   await addDemoProjects(world);
+  await addLot2Demo(world);
 
   const karim = await actorOf(world.profiles["a-enseignant"], world.a.schoolId);
   await draftFiche(karim, {

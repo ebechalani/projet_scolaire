@@ -162,3 +162,38 @@ export function isValidTimezone(tz: string): boolean {
     return false;
   }
 }
+
+// ── Deuxième lot ─────────────────────────────────────────────────────────────
+
+export const TASK_STATUSES = ["a_faire", "en_cours", "a_verifier", "terminee"] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+  a_faire: "À faire",
+  en_cours: "En cours",
+  a_verifier: "À vérifier",
+  terminee: "Terminée",
+};
+
+export const TASK_ORIGINS = ["manuelle", "ia", "regles", "modele"] as const;
+export type TaskOrigin = (typeof TASK_ORIGINS)[number];
+export const TASK_ORIGIN_LABELS: Record<TaskOrigin, string> = {
+  manuelle: "Créée à la main",
+  ia: "Proposée par l'agent IA, puis acceptée",
+  regles: "Proposée sans IA, puis acceptée",
+  modele: "Issue d'un modèle de l'établissement, relue",
+};
+
+export const PERIOD_KINDS = ["sensible", "bloquee"] as const;
+export type PeriodKind = (typeof PERIOD_KINDS)[number];
+export const PERIOD_KIND_LABELS: Record<PeriodKind, string> = {
+  sensible: "Période sensible",
+  bloquee: "Période bloquée",
+};
+
+export const HANDLING_STATUSES = ["remplacement_prevu", "sans_remplacement", "pris_en_compte"] as const;
+export type HandlingStatus = (typeof HANDLING_STATUSES)[number];
+export const HANDLING_STATUS_LABELS: Record<HandlingStatus, string> = {
+  remplacement_prevu: "Remplacement prévu",
+  sans_remplacement: "Sans remplacement",
+  pris_en_compte: "Pris en compte",
+};

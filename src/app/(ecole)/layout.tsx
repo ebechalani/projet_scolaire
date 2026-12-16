@@ -6,15 +6,24 @@ import { ROLE_LABELS } from "@/domain/referentiel";
 import { asActor, hasRole } from "@/server/actor";
 import { getSession, requireActor } from "@/server/auth/session";
 import { countUnread } from "@/server/services/notifications";
+import { countMyTasks } from "@/server/services/tasks";
+import { canViewVieScolaire, countPendingDisruptions } from "@/server/services/vie-scolaire";
 
 export default async function SchoolLayout({ children }: { children: ReactNode }) {
   const actor = await requireActor();
   const session = await getSession();
-  const unread = await asActor(actor, (db) => countUnread(db, actor));
+  const vieScolaire = canViewVieScolaire(actor);
+  const { unread, tasks, disruptions } = await asActor(actor, async (db) => ({
+    unread: await countUnread(db, actor),
+    tasks: await countMyTasks(db, actor),
+    disruptions: vieScolaire ? await countPendingDisruptions(db, actor) : 0,
+  }));
   const several = (session?.memberships.length ?? 0) > 1;
   const links = [
     { href: "/accueil", label: "Calendrier" },
     { href: "/fiches", label: "Fiches action" },
+    { href: "/taches", label: tasks.open > 0 ? `Mes tâches (${tasks.open})` : "Mes tâches" },
+    ...(vieScolaire ? [{ href: "/vie-scolaire", label: disruptions > 0 ? `Vie scolaire (${disruptions})` : "Vie scolaire" }] : []),
     { href: "/notifications", label: unread > 0 ? `Notifications (${unread})` : "Notifications" },
     ...(hasRole(actor, "admin") ? [{ href: "/parametres", label: "Paramètres" }] : []),
   ];

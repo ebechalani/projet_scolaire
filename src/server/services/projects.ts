@@ -414,8 +414,24 @@ export async function saveFiche(db: Db, actor: Actor, projectId: string, input: 
   const members = await existingIds(
     db,
     "select id from memberships where school_id = $1 and status <> 'desactive' and id = any($2)",
-    [s, [...f.coorganizerIds, ...f.accompanistIds]],
+    [s, [...f.coorganizerIds, ...f.accompanistIds, ...f.perturbations.flatMap((p) => (p.teacherId ? [p.teacherId] : []))]],
   );
+  // Cours perturbés : classes et enseignants de l'établissement uniquement.
+  const perturbationClasses = await existingIds(db, "select id from classes where school_id = $1 and id = any($2)", [
+    s,
+    f.perturbations.flatMap((p) => (p.classId ? [p.classId] : [])),
+  ]);
+  const seenPerturbations = new Set<string>();
+  f.perturbations = f.perturbations
+    .filter((p) => (seenPerturbations.has(p.id) ? false : (seenPerturbations.add(p.id), true)))
+    .map((p) => ({
+      ...p,
+      classId: p.classId && perturbationClasses.has(p.classId) ? p.classId : null,
+      teacherId: p.teacherId && members.has(p.teacherId) ? p.teacherId : null,
+      teacherName: p.teacherName.trim(),
+      subject: p.subject.trim(),
+      note: p.note.trim(),
+    }));
   const organizerId = project.core.organizerId;
   f.coorganizerIds = [...new Set(f.coorganizerIds)].filter((id) => members.has(id) && id !== organizerId);
   f.accompanistIds = [...new Set(f.accompanistIds)].filter((id) => members.has(id));

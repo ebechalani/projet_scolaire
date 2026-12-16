@@ -16,11 +16,13 @@ import {
   markRealized,
   openRevision,
   openStep,
+  projectPeriodAlerts,
   remindStep,
   saveFinance,
   submitProject,
   type Decision,
 } from "@/server/services/workflow";
+import type { PeriodAlert } from "@/server/services/periods";
 import type { FinanceLineInput } from "@/domain/budget";
 import type { Missing } from "@/domain/fiche";
 
@@ -41,7 +43,7 @@ export async function createFicheAction(_state: ActionState, form: FormData): Pr
 }
 
 export type SaveFicheResult =
-  | { ok: true; updatedAt: string; conflicts: Conflict[] }
+  | { ok: true; updatedAt: string; conflicts: Conflict[]; periods: PeriodAlert[] }
   | { ok: false; error: string };
 
 /** Enregistrement (automatique ou manuel) du brouillon. */
@@ -51,7 +53,8 @@ export async function saveFicheAction(projectId: string, data: unknown): Promise
     return await asActor(actor, async (db) => {
       const saved = await saveFiche(db, actor, projectId, data);
       const conflicts = await findConflicts(db, actor, projectId);
-      return { ok: true as const, updatedAt: saved.updatedAt, conflicts };
+      const periods = await projectPeriodAlerts(db, actor, projectId);
+      return { ok: true as const, updatedAt: saved.updatedAt, conflicts, periods };
     });
   } catch (error) {
     unstable_rethrow(error);

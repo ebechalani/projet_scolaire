@@ -64,7 +64,7 @@ export default async function YearsPage() {
         </ul>
       </Card>
       <Card title="Ajouter une année scolaire">
-        <ActionForm action={saveYearAction} className="space-y-3" resetOnSuccess>
+        <ActionForm action={saveYearAction} className="space-y-3">
           <YearFields />
           <SubmitButton>Ajouter</SubmitButton>
         </ActionForm>

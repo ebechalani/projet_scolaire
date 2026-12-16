@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { saveFicheAction, submitFicheAction } from "@/app/actions/projects";
-import { ConflictList } from "@/components/dossier-alerts";
+import { ConflictList, PeriodList } from "@/components/dossier-alerts";
 import { computeBudget, formatAmount, type BudgetLineInput } from "@/domain/budget";
 import { formatPeriod } from "@/domain/dates";
 import {
@@ -17,6 +17,7 @@ import {
   type FicheField,
   type FormStepKey,
   type Missing,
+  type Perturbation,
 } from "@/domain/fiche";
 import {
   ACTION_TYPE_LABELS,
@@ -30,6 +31,7 @@ import {
   type ActionType,
   type BudgetStatus,
 } from "@/domain/referentiel";
+import type { PeriodAlert } from "@/server/services/periods";
 import type { Conflict } from "@/server/services/projects";
 
 export type FicheFormOptions = {
@@ -63,19 +65,23 @@ export function FicheForm({
   initial,
   options,
   organizerName,
+  organizerId,
   resubmission,
   initialStep,
   initialField,
   initialConflicts,
+  initialPeriods,
 }: {
   projectId: string;
   initial: FicheData;
   options: FicheFormOptions;
   organizerName: string;
+  organizerId: string;
   resubmission: boolean;
   initialStep: FormStepKey;
   initialField: string | null;
   initialConflicts: Conflict[];
+  initialPeriods: PeriodAlert[];
 }) {
   const router = useRouter();
   const [fiche, setFiche] = useState<FicheData>(initial);
@@ -84,6 +90,7 @@ export function FicheForm({
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>(initialConflicts);
+  const [periods, setPeriods] = useState<PeriodAlert[]>(initialPeriods);
   const [showMissing, setShowMissing] = useState(initialField !== null || initialStep === "recapitulatif");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -116,6 +123,7 @@ export function FicheForm({
         if (!result.ok) throw new Error(result.error);
         savedRef.current = data;
         setConflicts(result.conflicts);
+        setPeriods(result.periods);
         setSavedAt(new Date());
         setSaveError(null);
         try {
@@ -284,6 +292,25 @@ export function FicheForm({
 
   const updateLine = (index: number, patch: Partial<BudgetLineInput>) =>
     set("budgetLines", fiche.budgetLines.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+  const updatePerturbation = (id: string, patch: Partial<Perturbation>) =>
+    set("perturbations", fiche.perturbations.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  const addPerturbation = () =>
+    set("perturbations", [
+      ...fiche.perturbations,
+      {
+        id: crypto.randomUUID(),
+        date: fiche.startDate,
+        startTime: null,
+        endTime: null,
+        classId: fiche.classIds.length === 1 ? fiche.classIds[0] : null,
+        teacherId: null,
+        teacherName: "",
+        subject: "",
+        needsReplacement: false,
+        note: "",
+      },
+    ]);
+  const allClasses = options.cycles.flatMap((c) => c.levels.flatMap((l) => l.classes));
   const numberValue = (raw: string): number | null => {
     if (raw.trim() === "") return null;
     const n = Number(raw.replace(",", "."));
@@ -474,7 +501,86 @@ export function FicheForm({
           {area("locaux", { rows: 2 })}
           {area("besoinsFinanciers", { rows: 2, hint: "En quelques mots ; le chiffrage se fait dans la rubrique « Budget »." })}
           {area("communication", { rows: 2 })}
-          {area("pieces", { rows: 2, hint: "Citez les pièces utiles (devis, programme…). Le dépôt de fichiers n'est pas encore proposé." })}
+          {area("pieces", { rows: 2, hint: "Citez les pièces utiles (devis, programme…). Les fichiers se joignent dans l'onglet « Documents » du dossier." })}
+        </div>
+        {wrap(
+          "perturbations",
+          <div id="f-perturbations" className="space-y-3">
+            {fiche.perturbations.length === 0 ? (
+              <p className="text-sm text-slate-600">Aucun cours perturbé n&apos;est signalé.</p>
+            ) : null}
+            {fiche.perturbations.map((p, i) => (
+              <fieldset key={p.id} className="grid gap-2 rounded-md border border-slate-200 bg-white p-3 sm:grid-cols-12">
+                <legend className="sr-only">Cours perturbé {i + 1}</legend>
+                <label className="sm:col-span-3">
+                  <span className="label">Date</span>
+                  <input type="date" className="input" value={p.date ?? ""} onChange={(e) => updatePerturbation(p.id, { date: e.target.value || null })} />
+                </label>
+                <label className="sm:col-span-2">
+                  <span className="label">De</span>
+                  <input type="time" className="input" value={p.startTime ?? ""} onChange={(e) => updatePerturbation(p.id, { startTime: e.target.value || null })} />
+                </label>
+                <label className="sm:col-span-2">
+                  <span className="label">À</span>
+                  <input type="time" className="input" value={p.endTime ?? ""} onChange={(e) => updatePerturbation(p.id, { endTime: e.target.value || null })} />
+                </label>
+                <label className="sm:col-span-2">
+                  <span className="label">Classe</span>
+                  <select className="input" value={p.classId ?? ""} onChange={(e) => updatePerturbation(p.id, { classId: e.target.value || null })}>
+                    <option value="">—</option>
+                    {allClasses.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="sm:col-span-3">
+                  <span className="label">Matière</span>
+                  <input className="input" value={p.subject} maxLength={200} onChange={(e) => updatePerturbation(p.id, { subject: e.target.value })} />
+                </label>
+                <label className="sm:col-span-4">
+                  <span className="label">Enseignant du cours</span>
+                  <select className="input" value={p.teacherId ?? ""} onChange={(e) => updatePerturbation(p.id, { teacherId: e.target.value || null })}>
+                    <option value="">Autre personne ou à préciser</option>
+                    {[{ id: organizerId, label: organizerName }, ...options.staff].map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {p.teacherId === null ? (
+                  <label className="sm:col-span-4">
+                    <span className="label">Nom (si hors liste)</span>
+                    <input className="input" value={p.teacherName} maxLength={200} onChange={(e) => updatePerturbation(p.id, { teacherName: e.target.value })} />
+                  </label>
+                ) : null}
+                <label className={p.teacherId === null ? "sm:col-span-4" : "sm:col-span-8"}>
+                  <span className="label">Précision</span>
+                  <input className="input" value={p.note} maxLength={1000} onChange={(e) => updatePerturbation(p.id, { note: e.target.value })} />
+                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-12">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={p.needsReplacement} onChange={(e) => updatePerturbation(p.id, { needsReplacement: e.target.checked })} />
+                    Un remplacement est à prévoir
+                  </label>
+                  <button type="button" className="btn-ghost text-red-800" onClick={() => set("perturbations", fiche.perturbations.filter((x) => x.id !== p.id))}>
+                    Retirer ce cours
+                  </button>
+                </div>
+              </fieldset>
+            ))}
+            <button type="button" className="btn-secondary" onClick={addPerturbation} disabled={fiche.perturbations.length >= 60}>
+              + Ajouter un cours perturbé
+            </button>
+          </div>,
+          {
+            group: true,
+            hint: "Un cours par ligne : la vie scolaire reçoit cette liste une fois la fiche validée. Un remplacement « à prévoir » n'est jamais annoncé comme confirmé.",
+          },
+        )}
+        <div className="grid gap-5 sm:grid-cols-2">
           {area("coursPerturbes", { rows: 2 })}
           {area("remplacements", { rows: 2 })}
         </div>
@@ -651,6 +757,7 @@ export function FicheForm({
             {w}
           </p>
         ))}
+        <PeriodList periods={periods} />
         <ConflictList conflicts={conflicts} />
         {resubmission ? (
           <p className="text-sm text-slate-700">
@@ -664,7 +771,7 @@ export function FicheForm({
             {submitError}
           </p>
         ) : null}
-        <button type="button" className="btn-primary px-5 py-2.5 text-base" disabled={submitting || missing.length > 0} onClick={submit}>
+        <button type="button" className="btn-primary px-5 py-2.5 text-base" disabled={submitting || missing.length > 0 || periods.some((p) => p.blocking)} onClick={submit}>
           {submitting ? "Dépôt en cours…" : resubmission ? "Redéposer la fiche" : "Déposer la fiche"}
         </button>
         {missing.length > 0 ? <p className="hint">Le dépôt sera possible dès que les points ci-dessus seront complétés. Votre brouillon reste enregistré.</p> : null}

@@ -38,7 +38,7 @@ async function decide(page: Page, button: string, comment = "") {
   await expect(page.getByText(/Votre décision/)).toHaveCount(0);
 }
 
-test("scénarios 3 à 6 : fiche, budget, chevauchement, circuit à trois visas, circulaire, isolation", async ({ browser }) => {
+test("scénarios 3 à 7 : fiche, budget, chevauchement, circuit à trois visas, documents, tâches, pièces, exports, isolation", async ({ browser }) => {
   // ── L'enseignant prépare sa fiche ───────────────────────────────────────────
   const karim = await enter(browser, "Karim Haddad");
   await expect(karim.getByRole("heading", { name: "Calendrier des actions" })).toBeVisible();
@@ -163,7 +163,7 @@ test("scénarios 3 à 6 : fiche, budget, chevauchement, circuit à trois visas, 
   await karim.goto("/notifications");
   await expect(karim.getByText(/validée/i).first()).toBeVisible();
   await karim.goto(`${dossierUrl}/documents`);
-  await karim.getByRole("button", { name: "Préparer une circulaire" }).click();
+  await karim.getByRole("button", { name: "Préparer un document" }).click();
   await expect(karim.getByText("Généré sans IA").first()).toBeVisible();
   const content = karim.getByLabel("Texte proposé (modifiable)");
   await expect(content).toHaveValue(/10 USD par élève/);
@@ -175,12 +175,89 @@ test("scénarios 3 à 6 : fiche, budget, chevauchement, circuit à trois visas, 
   await karim.waitForURL(/\/documents\/[0-9a-f-]{36}$/);
   await expect(karim.getByRole("button", { name: "Marquer comme finalisé" })).toBeVisible();
 
+  // ── Scénario 7 : le courrier mentionne encore le 9 février ──────────────────
+  const documentUrl = karim.url();
+  const texte = karim.locator('textarea[name="content"]');
+  await texte.fill((await texte.inputValue()).replace("mercredi 10 février 2027", "mardi 9 février 2027"));
+  await karim.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(karim.getByText(/version 2/).first()).toBeVisible();
+  await karim.goto(`${dossierUrl}/documents`);
+  await karim.getByRole("link", { name: "Vérifier le dossier" }).click();
+  const rapport = karim.locator("#verification");
+  await expect(rapport.getByText("Contradiction — Date")).toBeVisible();
+  // Les deux valeurs sont montrées : celle de la fiche et celle du courrier.
+  await expect(rapport).toContainText("mercredi 10 février 2027");
+  await expect(rapport).toContainText("9 février 2027");
+
+  // Une tâche proposée n'est attribuée à un collègue qu'après confirmation.
+  const sami = await enter(browser, "Sami Rahme");
+  await karim.goto(`${dossierUrl}/taches`);
+  await karim.getByRole("button", { name: "Proposer les tâches" }).click();
+  const proposition = karim.locator("li", { hasText: "Proposition — non enregistrée" }).first();
+  await expect(proposition).toBeVisible();
+  const tache = await proposition.getByLabel("Intitulé").inputValue();
+  const samiId = await proposition.locator('select[name="assigneeId"] option', { hasText: "Sami Rahme" }).getAttribute("value");
+  await proposition.locator('select[name="assigneeId"]').selectOption(samiId);
+  await sami.goto("/taches");
+  await expect(sami.getByText("Aucune tâche ne vous est confiée pour le moment.")).toBeVisible();
+  await proposition.getByRole("button", { name: "Accepter cette tâche" }).click();
+  const liste = karim.locator("section", { hasText: "Tâches du projet" }).first();
+  await expect(liste.getByText(tache)).toBeVisible();
+  await expect(liste).toContainText("Sami Rahme");
+  // Le responsable voit sa tâche (et en est prévenu) sans accéder au dossier.
+  await sami.reload();
+  await expect(sami.getByText(tache)).toBeVisible();
+  await sami.goto("/notifications");
+  await expect(sami.getByText(tache).first()).toBeVisible();
+  await sami.goto("/taches");
+  await sami.getByRole("button", { name: "Marquer comme terminée" }).click();
+  await expect(sami.getByText("Terminée").first()).toBeVisible();
+  await karim.reload();
+  await expect(karim.getByText(/1 tâche terminée sur 1/)).toBeVisible();
+
+  // Pièce jointe privée, puis exports Word et PDF de la fiche et du courrier.
+  await karim.goto(`${dossierUrl}/documents`);
+  await karim.locator('input[type="file"]').setInputFiles({
+    name: "devis.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"),
+  });
+  await karim.getByLabel("Intitulé (facultatif)").fill("Devis du transporteur");
+  await karim.getByRole("button", { name: "Joindre au dossier" }).click();
+  const piece = karim.getByRole("link", { name: "Devis du transporteur" });
+  await expect(piece).toBeVisible();
+  const api = (url: string) => url.replace("/fiches/", "/api/fiches/");
+  const prives = [
+    new URL((await piece.getAttribute("href")) ?? "", dossierUrl).toString(),
+    `${api(dossierUrl)}/export?format=docx`,
+    `${api(dossierUrl)}/export?format=pdf`,
+    `${api(documentUrl)}/export?format=docx`,
+    `${api(documentUrl)}/export?format=pdf`,
+  ];
+  for (const url of prives) {
+    const response = await karim.request.get(url);
+    expect(response.status(), `organisateur sur ${url}`).toBe(200);
+    expect(response.headers()["content-disposition"]).toMatch(/^attachment/);
+    const head = (await response.body()).subarray(0, 4).toString("latin1");
+    expect(head).toBe(url.includes("format=docx") ? "PK\u0003\u0004" : "%PDF");
+  }
+
   // ── Scénario 6 : isolation entre établissements, y compris par lien direct ──
   const sarah = await enter(browser, "Sarah Mansour");
-  for (const path of ["", "/fiche", "/budget", "/validations", "/documents", "/versions/1"]) {
+  for (const path of ["", "/fiche", "/budget", "/validations", "/documents", "/taches", "/versions/1"]) {
     const response = await sarah.goto(dossierUrl + path);
     expect(response?.status(), `école B sur ${path || "/"}`).toBe(404);
   }
+  expect((await sarah.goto(documentUrl))?.status()).toBe(404);
+  // Pièces et exports : même réponse pour une autre école, un collègue étranger au projet ou un visiteur anonyme.
+  const anonyme = await (await browser.newContext()).newPage();
+  for (const url of prives) {
+    for (const [qui, page] of [["école B", sarah], ["collègue hors projet", sami], ["anonyme", anonyme]] as const) {
+      expect((await page.request.get(url, { maxRedirects: 0 })).status(), `${qui} sur ${url}`).toBe(404);
+    }
+  }
+  await sarah.goto("/taches");
+  await expect(sarah.getByText(tache)).toHaveCount(0);
   await sarah.goto(`/fiches?vue=toutes&q=${encodeURIComponent("musée")}`);
   await expect(sarah.getByText(TITLE)).toHaveCount(0);
   await sarah.goto("/accueil?date=2027-02-10&vue=liste");
@@ -193,10 +270,76 @@ test("scénarios 3 à 6 : fiche, budget, chevauchement, circuit à trois visas, 
   await paul.waitForURL("**/espaces");
 
   // Un collègue étranger au projet voit le créneau au calendrier, pas le dossier.
-  const sami = await enter(browser, "Sami Rahme");
   await sami.goto("/accueil?date=2027-02-10&vue=liste");
   await expect(sami.getByText(TITLE)).toBeVisible();
   expect((await sami.goto(dossierUrl))?.status()).toBe(404);
+});
+
+test("deuxième lot : période bloquée, dérogation nominative tracée et suivi de la vie scolaire", async ({ browser }) => {
+  // Les examens blancs de terminale (8–12 février 2027) bloquent le dépôt pour ce niveau.
+  const lea = await enter(browser, "Léa Martin");
+  await lea.getByRole("link", { name: "Nouvelle fiche action" }).first().click();
+  await lea.getByLabel("Intitulé de l'action").fill("Conférence sur l'orientation");
+  await lea.getByRole("button", { name: "Créer le brouillon" }).click();
+  await lea.waitForURL(/\/fiches\/[0-9a-f-]{36}\/fiche/);
+  const conference = lea.url().replace(/\/fiche(\?.*)?$/, "");
+  await lea.getByRole("radio", { name: /^Intervention/ }).check();
+  await rubrique(lea, /Pourquoi/).click();
+  await lea.locator("#f-objectifs").fill("Préparer les choix d'orientation après le baccalauréat.");
+  await rubrique(lea, /Pour qui/).click();
+  await lea.getByLabel("Tle A", { exact: true }).check();
+  await lea.locator("#f-headcount").fill("20");
+  await rubrique(lea, /Quoi, où et quand/).click();
+  await lea.locator("#f-description").fill("Conférence d'une heure avec une conseillère d'orientation.");
+  await lea.locator("#f-startDate").fill("2027-02-09");
+  await lea.locator("#f-startTime").fill("10:00");
+  await lea.locator("#f-endTime").fill("11:00");
+  await lea.locator("#f-location").fill("Amphithéâtre");
+  await rubrique(lea, /Budget/).click();
+  await lea.getByLabel("Action gratuite").check();
+  await saved(lea);
+  await rubrique(lea, /Récapitulatif/).click();
+  await expect(lea.getByText("La fiche est complète.")).toBeVisible();
+  await expect(lea.getByText(/Dépôt impossible — Période bloquée : Examens blancs de terminale/)).toBeVisible();
+  await expect(lea.getByRole("button", { name: "Déposer la fiche" })).toBeDisabled();
+
+  // La même semaine ne bloque pas une action de quatrième : la sortie de Karim a été déposée plus haut.
+  // L'administration accorde une dérogation nominative et motivée.
+  const nadine = await enter(browser, "Nadine Khoury");
+  await nadine.goto("/parametres/calendrier");
+  const periode = nadine.locator("li", { hasText: "Examens blancs de terminale" }).first();
+  await periode.getByLabel("Personne").selectOption({ label: "Léa Martin" });
+  await periode.getByLabel("Motif de la dérogation").fill("Conférencière disponible ce seul jour.");
+  await periode.getByRole("button", { name: "Accorder" }).click();
+  await expect(periode.getByText(/Conférencière disponible ce seul jour/)).toBeVisible();
+
+  await lea.reload();
+  await rubrique(lea, /Récapitulatif/).click();
+  await expect(lea.getByText("Dérogation accordée")).toBeVisible();
+  await lea.getByRole("button", { name: "Déposer la fiche" }).click();
+  await lea.waitForURL("**/validations");
+  await lea.goto(conference);
+  await expect(lea.getByText(/Dérogation/).first()).toBeVisible();
+  await expect(lea.getByText(/Conférencière disponible ce seul jour/).first()).toBeVisible();
+
+  // Vie scolaire : l'atelier validé de Léa perturbe deux cours ; rien n'est « prévu » sans saisie humaine.
+  const karim = await enter(browser, "Karim Haddad");
+  await karim.goto("/vie-scolaire");
+  await expect(karim.getByText("Cette page est réservée à la vie scolaire et à la direction.")).toBeVisible();
+  const sami = await enter(browser, "Sami Rahme");
+  await sami.goto("/vie-scolaire");
+  const cours = sami.locator("li", { hasText: "5e A" }).filter({ hasText: "Remplacement demandé" });
+  await expect(cours.getByText("À traiter")).toBeVisible();
+  await cours.getByLabel("Traitement").selectOption("remplacement_prevu");
+  await cours.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(cours.getByText(/Précisez le remplacement prévu/)).toBeVisible();
+  await cours.getByLabel(/^Précision/).fill("M. Aziz prend la 5e A en salle 12.");
+  await cours.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(cours.getByText(/saisi par Sami Rahme/)).toBeVisible();
+  await expect(cours.getByLabel("Traitement")).toHaveValue("remplacement_prevu");
+  // L'organisatrice en est informée dans l'application.
+  await lea.goto("/notifications");
+  await expect(lea.getByText(/M\. Aziz prend la 5e A/).first()).toBeVisible();
 });
 
 test("scénario 2 : une règle modifiée depuis l'interface ne vaut que pour les nouveaux dépôts", async ({ browser }) => {

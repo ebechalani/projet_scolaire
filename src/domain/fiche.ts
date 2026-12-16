@@ -14,6 +14,25 @@ import {
   type Nature,
 } from "./referentiel";
 
+/**
+ * Cours perturbé par l'action : utile à la vie scolaire. « id » identifie la
+ * ligne d'un enregistrement à l'autre.
+ */
+export type Perturbation = {
+  id: string;
+  date: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  classId: string | null;
+  /** Enseignant dont le cours est perturbé : membre de l'établissement… */
+  teacherId: string | null;
+  /** … ou nom saisi librement. */
+  teacherName: string;
+  subject: string;
+  needsReplacement: boolean;
+  note: string;
+};
+
 export type FicheData = {
   // Identification
   title: string;
@@ -67,6 +86,7 @@ export type FicheData = {
   pieces: string;
   communication: string;
   coursPerturbes: string;
+  perturbations: Perturbation[];
   remplacements: string;
   formation: Formation;
   formationDetail: string;
@@ -125,6 +145,7 @@ export function emptyFiche(): FicheData {
     pieces: "",
     communication: "",
     coursPerturbes: "",
+    perturbations: [],
     remplacements: "",
     formation: "aucune",
     formationDetail: "",
@@ -156,6 +177,19 @@ export const budgetLineSchema = z.object({
   currency: z.string().max(3).default(""),
   basis: z.enum(["global", "par_eleve"]).default("global"),
   payer: z.enum(["etablissement", "familles"]).default("etablissement"),
+});
+
+export const perturbationSchema = z.object({
+  id: uuid,
+  date: isoDate.default(null),
+  startTime: time.default(null),
+  endTime: time.default(null),
+  classId: uuid.nullable().default(null),
+  teacherId: uuid.nullable().default(null),
+  teacherName: z.string().max(200).default(""),
+  subject: z.string().max(200).default(""),
+  needsReplacement: z.boolean().default(false),
+  note: z.string().max(1000).default(""),
 });
 
 export const ficheSchema = z.object({
@@ -209,6 +243,7 @@ export const ficheSchema = z.object({
   pieces: text(5000),
   communication: text(5000),
   coursPerturbes: text(5000),
+  perturbations: z.array(perturbationSchema).max(60).default([]),
   remplacements: text(5000),
   formation: z.enum(FORMATIONS).default("aucune"),
   formationDetail: text(2000),
@@ -305,7 +340,8 @@ export const FIELD_LABELS: Partial<Record<FicheField, string>> = {
   besoinsFinanciers: "Besoins financiers",
   pieces: "Pièces utiles",
   communication: "Besoins de communication",
-  coursPerturbes: "Cours perturbés",
+  coursPerturbes: "Cours perturbés (précisions)",
+  perturbations: "Cours perturbés",
   remplacements: "Remplacements à prévoir",
   formation: "Formation liée au projet",
   formationDetail: "Précisions sur la formation",
@@ -395,6 +431,14 @@ export function checkCompleteness(f: FicheData, budget: BudgetSummary): Missing[
     }
   }
 
+  f.perturbations.forEach((p, i) => {
+    if (!p.date || !p.startTime || !p.endTime) {
+      add("perturbations", "moyens", `Cours perturbé n° ${i + 1} : indiquez la date et les heures de début et de fin.`);
+    } else if (p.endTime <= p.startTime) {
+      add("perturbations", "moyens", `Cours perturbé n° ${i + 1} : l'heure de fin doit suivre l'heure de début.`);
+    }
+  });
+
   if (f.budgetStatus === "non_renseigne") {
     add(
       "budgetStatus",
@@ -456,4 +500,9 @@ export function circuitFingerprint(f: FicheData, budget: BudgetSummary): string 
     budgetStatus: f.budgetStatus,
     totals: budget.totals.map((t) => [t.currency, t.schoolCents, t.familiesCents]),
   });
+}
+
+/** Identifie le contenu d'un cours perturbé : s'il change, la vie scolaire doit le retraiter. */
+export function perturbationSignature(p: Perturbation): string {
+  return JSON.stringify([p.date, p.startTime, p.endTime, p.classId, p.teacherId, p.teacherName.trim(), p.subject.trim(), p.needsReplacement]);
 }

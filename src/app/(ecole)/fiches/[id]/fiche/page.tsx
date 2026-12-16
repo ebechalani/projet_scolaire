@@ -64,10 +64,12 @@ export default async function FichePage({ params, searchParams }: { params: Prom
       initial={fiche}
       options={options}
       organizerName={core.organizerName}
+      organizerId={core.organizerId}
       resubmission={core.currentVersion > 0}
       initialStep={initialStep}
       initialField={initialField}
       initialConflicts={dossier.conflicts}
+      initialPeriods={dossier.periods}
     />
   );
 }

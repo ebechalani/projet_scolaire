@@ -11,6 +11,9 @@ const LINKS = [
   { href: "/parametres/devises", label: "Devises" },
   { href: "/parametres/membres", label: "Membres et rôles" },
   { href: "/parametres/circuits", label: "Circuits de validation" },
+  { href: "/parametres/calendrier", label: "Périodes du calendrier" },
+  { href: "/parametres/modeles", label: "Modèles de tâches" },
+  { href: "/parametres/emails", label: "E-mails" },
 ];
 
 export function SettingsNav() {

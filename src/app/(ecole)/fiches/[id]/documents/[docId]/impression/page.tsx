@@ -30,7 +30,12 @@ export default async function PrintPage({ params }: { params: Promise<{ id: stri
           ← Retour au document
         </Link>
         <PrintButton />
-        <p className="text-sm text-slate-600">L&apos;export Word et PDF natif est prévu au deuxième lot ; l&apos;impression du navigateur permet déjà d&apos;enregistrer en PDF.</p>
+        <a href={`/api/fiches/${id}/documents/${docId}/export?format=docx`} className="btn-secondary" download>
+          Exporter en Word
+        </a>
+        <a href={`/api/fiches/${id}/documents/${docId}/export?format=pdf`} className="btn-secondary" download>
+          Exporter en PDF
+        </a>
       </div>
       <article className="mx-auto max-w-3xl bg-white p-10 text-slate-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
         <header className="mb-8 flex items-center gap-4 border-b-2 pb-4" style={{ borderColor: school.brandColor }}>

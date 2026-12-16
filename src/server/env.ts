@@ -80,3 +80,37 @@ export function databaseUrl(): string {
 export function databaseSsl(): boolean {
   return read("DATABASE_SSL") === "require";
 }
+
+export type EmailConfig =
+  | { provider: "smtp"; host: string; port: number; secure: boolean; user?: string; password?: string; from: string }
+  /** Hors production uniquement : l'e-mail est écrit dans le journal du serveur, jamais envoyé. */
+  | { provider: "console"; from: string }
+  | { provider: "aucun" };
+
+export function emailConfig(): EmailConfig {
+  // Pendant les tests automatisés, aucun envoi externe n'est autorisé.
+  if (process.env.NODE_ENV === "test") return { provider: "aucun" };
+  const provider = (read("EMAIL_PROVIDER") ?? "aucun").toLowerCase();
+  const from = read("EMAIL_FROM");
+  if (provider === "console" && !isProduction()) return { provider: "console", from: from ?? "projets-scolaires@localhost" };
+  if (provider === "smtp") {
+    const host = read("SMTP_HOST");
+    if (!host || !from) return { provider: "aucun" };
+    const port = Number(read("SMTP_PORT") ?? 587);
+    return {
+      provider: "smtp",
+      host,
+      port: Number.isInteger(port) && port > 0 ? port : 587,
+      secure: read("SMTP_SECURE") === "true",
+      user: read("SMTP_USER"),
+      password: read("SMTP_PASSWORD"),
+      from,
+    };
+  }
+  return { provider: "aucun" };
+}
+
+/** Jeton attendu par la tâche planifiée (/api/cron). Sans lui, la route est fermée. */
+export function cronSecret(): string | null {
+  return read("CRON_SECRET") ?? null;
+}

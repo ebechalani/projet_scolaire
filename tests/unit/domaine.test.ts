@@ -4,7 +4,7 @@ import { findAmbiguities, selectCircuit, type Rule } from "@/domain/circuit";
 import { formatDateLong, formatPeriod, formatTime, monthGrid } from "@/domain/dates";
 import { checkCompleteness, emptyFiche, fieldApplies } from "@/domain/fiche";
 import { buildCirculaireFacts, renderCirculaireTemplate } from "@/domain/circulaire";
-import { circulairePayload } from "@/server/ai/claude";
+import { circulairePayload } from "@/server/ai/payload";
 import { named } from "@/server/db";
 
 const step = (role: "direction_cycle" | "finance" | "chef_etablissement", position: number) => ({

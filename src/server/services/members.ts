@@ -97,7 +97,7 @@ export async function inviteMember(db: Db, actor: Actor, input: z.input<typeof m
     data.email,
   ]);
   if (existing) throw conflit("Cette adresse est déjà autorisée dans l'établissement.");
-  const cycleIds = data.roles.includes("direction_cycle") ? await checkCycles(db, actor, data.cycleIds) : [];
+  const cycleIds = data.roles.includes("direction_cycle") || data.roles.includes("vie_scolaire") ? await checkCycles(db, actor, data.cycleIds) : [];
   const row = await db.one<{ id: string }>(
     `insert into memberships (school_id, email, display_name, roles, cycle_ids, status, invited_by)
      values ($1, $2, $3, $4, $5, 'invite', $6) returning id`,
@@ -145,7 +145,7 @@ export async function updateMember(
     }
   }
 
-  const cycleIds = data.roles.includes("direction_cycle") ? await checkCycles(db, actor, data.cycleIds) : [];
+  const cycleIds = data.roles.includes("direction_cycle") || data.roles.includes("vie_scolaire") ? await checkCycles(db, actor, data.cycleIds) : [];
   const status = data.disabled ? "desactive" : current.user_id ? "actif" : "invite";
   await db.query(
     `update memberships

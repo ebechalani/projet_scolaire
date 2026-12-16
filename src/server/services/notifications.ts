@@ -22,9 +22,11 @@ export async function notify(
   const unique = [...new Set(recipientIds)];
   if (unique.length === 0) return 0;
   const rows = await db.query(
-    `insert into notifications (school_id, recipient_id, project_id, kind, title, body, href, dedupe_key)
-     select $1, m.id, $3, $4, $5, $6, $7, $8
-       from memberships m
+    `insert into notifications (school_id, recipient_id, project_id, kind, title, body, href, dedupe_key, email_status)
+     select $1, m.id, $3, $4, $5, $6, $7, $8,
+            -- L'e-mail part seulement si l'établissement l'a activé et que la personne le souhaite.
+            case when s.email_enabled and m.email_notifications then 'en_attente' else 'non_envoye' end
+       from memberships m join schools s on s.id = m.school_id
       where m.school_id = $1 and m.id = any($2) and m.status <> 'desactive'
      on conflict (recipient_id, dedupe_key) do nothing
      returning id`,
