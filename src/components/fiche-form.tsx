@@ -93,7 +93,7 @@ export function FicheForm({
   const latest = useRef(fiche);
   const saving = useRef<Promise<boolean> | null>(null);
   const pending = useRef(false);
-  const first = useRef(true);
+  const savedRef = useRef(initial);
   const storageKey = `fiche-non-enregistree:${projectId}`;
 
   const budget = useMemo(() => computeBudget(fiche.budgetLines, fiche.headcount), [fiche.budgetLines, fiche.headcount]);
@@ -114,6 +114,7 @@ export function FicheForm({
       try {
         const result = await saveFicheAction(projectId, data);
         if (!result.ok) throw new Error(result.error);
+        savedRef.current = data;
         setConflicts(result.conflicts);
         setSavedAt(new Date());
         setSaveError(null);
@@ -140,10 +141,8 @@ export function FicheForm({
 
   useEffect(() => {
     latest.current = fiche;
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    // Rien à enregistrer tant que la saisie est identique au dernier état enregistré.
+    if (fiche === savedRef.current) return;
     setSaveState((s) => (s === "saving" ? s : "dirty"));
     const timer = window.setTimeout(() => void saveNow(), 1500);
     return () => window.clearTimeout(timer);

@@ -64,9 +64,9 @@ export default async function StructurePage() {
               .filter((l) => l.cycleId === cycle.id)
               .map((level) => (
                 <li key={level.id} className="rounded-md border border-slate-200 p-3">
-                  <p className="text-sm font-semibold text-slate-900">
+                  <div className="text-sm font-semibold text-slate-900">
                     {level.name} <EditForm kind="level" id={level.id} parentId={cycle.id} name={level.name} />
-                  </p>
+                  </div>
                   <ul className="mt-2 flex flex-wrap gap-2">
                     {refs.classes
                       .filter((c) => c.levelId === level.id)

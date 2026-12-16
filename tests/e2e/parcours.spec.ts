@@ -1,0 +1,290 @@
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+// Scénarios de démonstration du cahier des charges, joués dans le navigateur
+// avec des identités fictives, sur une base dédiée (aucun service externe).
+
+test.describe.configure({ mode: "serial" });
+
+const TITLE = "Visite du musée des sciences";
+let dossierUrl = "";
+
+async function connect(browser: Browser, name: string): Promise<Page> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto("/");
+  await expect(page.getByText(/^Environnement de test local/)).toBeVisible();
+  await page.getByRole("button", { name: new RegExp(name) }).click();
+  await page.waitForURL("**/espaces");
+  return page;
+}
+
+async function enter(browser: Browser, name: string): Promise<Page> {
+  const page = await connect(browser, name);
+  await page.getByRole("button", { name: /dans cet espace/ }).click();
+  await page.waitForURL("**/accueil");
+  return page;
+}
+
+const rubrique = (page: Page, label: RegExp) => page.getByRole("navigation", { name: "Rubriques de la fiche" }).getByRole("button", { name: label });
+/** Étapes de la version en cours portant un visa accordé. */
+const grantedSteps = (page: Page) => page.locator("section", { hasText: "version en cours" }).locator("ol > li").filter({ hasText: "Visa accordé" });
+const saved = (page: Page) => expect(page.getByText(/Enregistré à/)).toBeVisible();
+
+async function decide(page: Page, button: string, comment = "") {
+  await page.goto(`${dossierUrl}/validations`);
+  await expect(page.getByText(/Votre décision/)).toBeVisible();
+  if (comment) await page.getByLabel("Commentaire").fill(comment);
+  await page.getByRole("button", { name: button, exact: true }).click();
+  await expect(page.getByText(/Votre décision/)).toHaveCount(0);
+}
+
+test("scénarios 3 à 6 : fiche, budget, chevauchement, circuit à trois visas, circulaire, isolation", async ({ browser }) => {
+  // ── L'enseignant prépare sa fiche ───────────────────────────────────────────
+  const karim = await enter(browser, "Karim Haddad");
+  await expect(karim.getByRole("heading", { name: "Calendrier des actions" })).toBeVisible();
+  await karim.getByRole("link", { name: "Nouvelle fiche action" }).first().click();
+  await karim.getByLabel("Intitulé de l'action").fill(TITLE);
+  await karim.getByRole("button", { name: "Créer le brouillon" }).click();
+  await karim.waitForURL(/\/fiches\/[0-9a-f-]{36}\/fiche/);
+  dossierUrl = karim.url().replace(/\/fiche(\?.*)?$/, "");
+
+  await karim.getByRole("radio", { name: /^Sortie/ }).check();
+  await rubrique(karim, /Pourquoi/).click();
+  await karim.locator("#f-objectifs").fill("Relier les expériences observées au programme de sciences de l'année.");
+  await rubrique(karim, /Pour qui/).click();
+  await karim.getByLabel("4e B", { exact: true }).check();
+  await karim.locator("#f-headcount").fill("24");
+  await rubrique(karim, /Quoi, où et quand/).click();
+  await karim.locator("#f-description").fill("Visite guidée du musée suivie d'un atelier d'expériences.");
+  await karim.locator("#f-startDate").fill("2027-02-09");
+  await karim.locator("#f-startTime").fill("08:00");
+  await karim.locator("#f-endTime").fill("13:00");
+  await karim.locator("#f-location").fill("Musée des sciences");
+  await karim.locator("#f-transport").fill("Départ en bus");
+  await karim.locator("#f-meetingPoint").fill("Devant l'établissement");
+  await rubrique(karim, /Moyens/).click();
+  await karim.locator("#f-notesInternes").fill("NOTE-INTERNE-CONFIDENTIELLE : prévoir un accompagnateur de plus.");
+
+  // Reprise du brouillon : l'enregistrement automatique survit à un rechargement.
+  await saved(karim);
+  await karim.reload();
+  await rubrique(karim, /Quoi, où et quand/).click();
+  await expect(karim.locator("#f-location")).toHaveValue("Musée des sciences");
+
+  // Récapitulatif : le budget manque, le lien ramène à la rubrique concernée.
+  await rubrique(karim, /Récapitulatif/).click();
+  await expect(karim.getByText(/à compléter avant le dépôt/)).toBeVisible();
+  await expect(karim.getByRole("button", { name: "Déposer la fiche" })).toBeDisabled();
+  await karim.getByRole("button", { name: /Indiquez si l'action est gratuite/ }).click();
+
+  // Scénario 3 : 120 USD pour l'école, 10 USD par élève pour les familles.
+  await karim.getByLabel("Budget chiffré").check();
+  await karim.getByRole("button", { name: "Ajouter une ligne de budget" }).click();
+  const school = karim.getByRole("group", { name: "Ligne de budget 1" });
+  await school.getByLabel("Libellé").fill("Transport en bus");
+  await school.getByRole("spinbutton", { name: "Montant" }).fill("120");
+  await karim.getByRole("button", { name: "Ajouter une ligne de budget" }).click();
+  const families = karim.getByRole("group", { name: "Ligne de budget 2" });
+  await families.getByLabel("Libellé").fill("Entrées au musée");
+  await families.getByRole("spinbutton", { name: "Montant" }).fill("10");
+  await families.getByLabel(/^Base/).selectOption("par_eleve");
+  await families.getByLabel(/^À la charge de/).selectOption("familles");
+  const totals = karim.locator("dl", { hasText: "Coût total (USD)" });
+  await expect(totals).toContainText("360 USD");
+  await expect(totals).toContainText("240 USD");
+  await expect(totals).toContainText("120 USD");
+  await expect(totals).toContainText("10 USD");
+  await saved(karim);
+
+  // Scénario 4 : la 4e B a déjà une sortie de 10 h à 11 h ce jour-là.
+  await rubrique(karim, /Récapitulatif/).click();
+  await expect(karim.getByText("La fiche est complète.")).toBeVisible();
+  await expect(karim.getByText("Chevauchement possible avec une autre action")).toBeVisible();
+  await rubrique(karim, /Quoi, où et quand/).click();
+  await karim.locator("#f-startDate").fill("2027-02-10");
+  await rubrique(karim, /Récapitulatif/).click();
+  await expect(karim.getByText("Chevauchement possible avec une autre action")).toHaveCount(0);
+  await saved(karim);
+
+  // Scénario 5 : dépôt, circuit à trois visas (coût total ≥ 300 USD dans le jeu de test).
+  await karim.getByRole("button", { name: "Déposer la fiche" }).click();
+  await karim.waitForURL("**/validations");
+  await expect(karim.getByText(/Sortie à partir de 300 USD/).first()).toBeVisible();
+  await expect(karim.getByText("Reçue, non ouverte").first()).toBeVisible();
+  // L'organisateur ne peut ni valider sa demande ni modifier la section financière.
+  await expect(karim.getByText(/Votre décision/)).toHaveCount(0);
+  await karim.goto(`${dossierUrl}/budget`);
+  await expect(karim.getByText("Section réservée au service financier")).toBeVisible();
+  await expect(karim.getByRole("button", { name: "Enregistrer la section financière" })).toHaveCount(0);
+
+  // La direction ouvre le dossier (« en cours d'examen ») puis demande un complément motivé.
+  const rima = await enter(browser, "Rima Saad");
+  await rima.goto("/fiches?vue=a-valider");
+  await rima.getByRole("link", { name: TITLE }).click();
+  await expect(rima.getByText("En cours d'examen").first()).toBeVisible();
+  await decide(rima, "Demander des compléments", "Merci de préciser le lieu de rendez-vous exact.");
+  await expect(rima.getByText("Compléments demandés").first()).toBeVisible();
+
+  // L'enseignant corrige et redépose : la fiche revient directement à la direction.
+  await karim.goto(dossierUrl);
+  await expect(karim.getByText("Merci de préciser le lieu de rendez-vous exact.").first()).toBeVisible();
+  await karim.goto(`${dossierUrl}/fiche?etape=quoi&champ=meetingPoint`);
+  await karim.locator("#f-meetingPoint").fill("Portail principal, côté parking des bus, à 7 h 45");
+  await saved(karim);
+  await rubrique(karim, /Récapitulatif/).click();
+  await karim.getByRole("button", { name: "Redéposer la fiche" }).click();
+  await karim.waitForURL("**/validations");
+  await expect(karim.getByText("Version 2 — version en cours")).toBeVisible();
+
+  // Trois visas dans l'ordre configuré.
+  await decide(rima, "Valider");
+  const georges = await enter(browser, "Georges Nassar");
+  await decide(georges, "Valider");
+  // Le service financier, lui, dispose de sa section réservée.
+  await georges.goto(`${dossierUrl}/budget`);
+  await expect(georges.getByRole("button", { name: "Enregistrer la section financière" })).toBeVisible();
+  const hala = await enter(browser, "Hala Farah");
+  await decide(hala, "Valider");
+  await expect(hala.getByText("Validée").first()).toBeVisible();
+
+  // Après déconnexion et reconnexion : version, date, avis et historique conservés.
+  await karim.getByRole("button", { name: "Se déconnecter" }).click();
+  await karim.waitForURL((url) => url.pathname === "/");
+  await karim.getByRole("button", { name: /Karim Haddad/ }).click();
+  await karim.waitForURL("**/espaces");
+  await karim.goto(`${dossierUrl}/validations`);
+  await expect(karim.getByText("mercredi 10 février 2027", { exact: false }).first()).toBeVisible();
+  await expect(karim.getByText("Version 2 — version en cours")).toBeVisible();
+  await expect(grantedSteps(karim)).toHaveCount(3);
+  await expect(karim.getByText("« Merci de préciser le lieu de rendez-vous exact. »")).toBeVisible();
+  await expect(karim.getByText(/Dernier visa accordé/)).toBeVisible();
+
+  // Notification interne, puis circulaire générée sans IA.
+  await karim.goto("/notifications");
+  await expect(karim.getByText(/validée/i).first()).toBeVisible();
+  await karim.goto(`${dossierUrl}/documents`);
+  await karim.getByRole("button", { name: "Préparer une circulaire" }).click();
+  await expect(karim.getByText("Généré sans IA").first()).toBeVisible();
+  const content = karim.getByLabel("Texte proposé (modifiable)");
+  await expect(content).toHaveValue(/10 USD par élève/);
+  await expect(content).toHaveValue(/mercredi 10 février 2027/);
+  // Ni notes internes, ni part de l'établissement, ni coût total dans le courrier aux familles.
+  await expect(content).not.toHaveValue(/NOTE-INTERNE/);
+  await expect(content).not.toHaveValue(/120|360|240/);
+  await karim.getByRole("button", { name: "Intégrer ce document au dossier" }).click();
+  await karim.waitForURL(/\/documents\/[0-9a-f-]{36}$/);
+  await expect(karim.getByRole("button", { name: "Marquer comme finalisé" })).toBeVisible();
+
+  // ── Scénario 6 : isolation entre établissements, y compris par lien direct ──
+  const sarah = await enter(browser, "Sarah Mansour");
+  for (const path of ["", "/fiche", "/budget", "/validations", "/documents", "/versions/1"]) {
+    const response = await sarah.goto(dossierUrl + path);
+    expect(response?.status(), `école B sur ${path || "/"}`).toBe(404);
+  }
+  await sarah.goto(`/fiches?vue=toutes&q=${encodeURIComponent("musée")}`);
+  await expect(sarah.getByText(TITLE)).toHaveCount(0);
+  await sarah.goto("/accueil?date=2027-02-10&vue=liste");
+  await expect(sarah.getByText(TITLE)).toHaveCount(0);
+
+  // Même organisation Microsoft, mais aucune autorisation locale : aucun dossier.
+  const paul = await connect(browser, "Paul Visiteur");
+  await expect(paul.getByText("Aucun établissement ne vous a autorisé")).toBeVisible();
+  await paul.goto(dossierUrl);
+  await paul.waitForURL("**/espaces");
+
+  // Un collègue étranger au projet voit le créneau au calendrier, pas le dossier.
+  const sami = await enter(browser, "Sami Rahme");
+  await sami.goto("/accueil?date=2027-02-10&vue=liste");
+  await expect(sami.getByText(TITLE)).toBeVisible();
+  expect((await sami.goto(dossierUrl))?.status()).toBe(404);
+});
+
+test("scénario 2 : une règle modifiée depuis l'interface ne vaut que pour les nouveaux dépôts", async ({ browser }) => {
+  const nadine = await enter(browser, "Nadine Khoury");
+  await nadine.goto("/parametres/circuits?type=sortie&budget=chiffre&devise=USD&ecole=299.99&familles=0");
+  const preview = nadine.locator("#apercu").getByRole("status");
+  await expect(preview).toContainText("Circuit par défaut");
+  await nadine.goto("/parametres/circuits?type=sortie&budget=chiffre&devise=USD&ecole=300&familles=0");
+  await expect(preview).toContainText("Sortie à partir de 300 USD");
+  // Montant inconnu : jamais assimilé à une action gratuite.
+  await nadine.goto("/parametres/circuits?type=sortie&budget=inconnu");
+  await expect(preview).toContainText("Examen explicite requis");
+
+  // Modification de la borne depuis l'interface : 300 → 500 USD.
+  const rule = nadine.getByRole("listitem").filter({ hasText: "Sortie à partir de 300 USD — trois visas" }).first();
+  await rule.getByText("Modifier", { exact: true }).click();
+  await rule.getByLabel("À partir de (inclus)").fill("500");
+  await rule.getByRole("button", { name: "Enregistrer la règle" }).click();
+  await expect(nadine.getByText(/Règle enregistrée/)).toBeVisible();
+  await nadine.goto("/parametres/circuits?type=sortie&budget=chiffre&devise=USD&ecole=360&familles=0");
+  await expect(preview).toContainText("Circuit par défaut");
+
+  // Le dossier déjà validé conserve son circuit à trois visas et ses décisions.
+  const hala = await enter(browser, "Hala Farah");
+  await hala.goto(`${dossierUrl}/validations`);
+  await expect(grantedSteps(hala)).toHaveCount(3);
+  await expect(hala.getByText(/Sortie à partir de 300 USD/).first()).toBeVisible();
+
+  // L'école B conserve ses propres règles.
+  const omar = await enter(browser, "Omar Fayad");
+  await omar.goto("/parametres/circuits");
+  await expect(omar.getByText("Toute sortie — deux visas").first()).toBeVisible();
+  await expect(omar.getByText(/Sortie à partir de 300 USD/)).toHaveCount(0);
+});
+
+test("scénario 1 : inscription, refus d'accès avant approbation, puis approbation", async ({ browser }) => {
+  // Demande déjà déposée par Tarek : aucun accès aux projets tant qu'elle n'est pas approuvée.
+  const tarek = await connect(browser, "Tarek Salameh");
+  await tarek.goto("/accueil");
+  await tarek.waitForURL("**/espaces");
+  await tarek.goto("/fiches");
+  await tarek.waitForURL("**/espaces");
+  await tarek.goto("/inscription");
+  await expect(tarek.getByText("Demande en attente d'examen")).toBeVisible();
+
+  // Une nouvelle demande saisie dans l'interface, puis complément et refus motivé.
+  const paul = await connect(browser, "Paul Visiteur");
+  await paul.goto("/inscription");
+  await paul.getByLabel("Nom de l'établissement").fill("École des Pins");
+  await paul.getByLabel("Votre fonction").fill("Enseignant");
+  await paul.getByRole("button", { name: "Envoyer la demande d'inscription" }).click();
+  await expect(paul.getByText("Demande en attente d'examen")).toBeVisible();
+
+  const camille = await connect(browser, "Camille Durand");
+  await camille.goto("/plateforme");
+  await camille.getByRole("row", { name: /École des Pins/ }).getByRole("link", { name: "Examiner" }).click();
+  await camille.getByLabel("Motif ou complément attendu").fill("Merci d'indiquer qui dirige l'établissement.");
+  await camille.getByRole("button", { name: "Demander un complément" }).click();
+  await expect(camille.getByText("Complément demandé.").first()).toBeVisible();
+  await paul.reload();
+  await paul.getByLabel("Votre réponse").fill("L'établissement n'a pas encore de direction désignée.");
+  await paul.getByRole("button", { name: "Envoyer ma réponse" }).click();
+  await expect(paul.getByText("Demande en attente d'examen")).toBeVisible();
+  await camille.reload();
+  await camille.getByLabel("Motif ou complément attendu").fill("Demande à présenter par la direction de l'établissement.");
+  await camille.getByRole("button", { name: "Refuser" }).click();
+  // Attendre l'enregistrement du refus avant de recharger la page du demandeur.
+  await expect(camille.getByText("Demande refusée").first()).toBeVisible();
+  await paul.reload();
+  await expect(paul.getByText("Motif : Demande à présenter par la direction de l'établissement.")).toBeVisible();
+
+  // Approbation de la demande de Tarek : il devient administrateur local.
+  await camille.goto("/plateforme");
+  await camille.getByRole("row", { name: /École du Littoral/ }).getByRole("link", { name: "Examiner" }).click();
+  camille.once("dialog", (dialog) => dialog.accept());
+  await camille.getByRole("button", { name: "Approuver et créer l'espace" }).click();
+  await expect(camille.getByText(/Demande approuvée/).first()).toBeVisible();
+  // La super-administratrice gère les établissements sans accéder à leurs dossiers.
+  await camille.goto("/fiches");
+  await camille.waitForURL("**/espaces");
+  await camille.goto(dossierUrl);
+  await camille.waitForURL("**/espaces");
+
+  await tarek.goto("/espaces");
+  await tarek.getByRole("button", { name: /dans cet espace/ }).click();
+  await tarek.waitForURL("**/accueil");
+  await expect(tarek.getByText("École du Littoral").first()).toBeVisible();
+  await tarek.goto("/parametres/circuits");
+  await expect(tarek.getByText("Circuit par défaut").first()).toBeVisible();
+  await expect(tarek.getByText(/Sortie à partir de/)).toHaveCount(0);
+});

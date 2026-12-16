@@ -137,6 +137,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const periodTitle =
     view === "semaine" ? `Semaine du ${formatDateLong(weekDays[0])} au ${formatDateLong(weekDays[6])}` : formatMonthYear(year, month);
 
+  // Sans choix explicite : grille du mois sur grand écran, liste sur petit écran.
+  const ON = "border-brand bg-brand text-white";
+  const OFF = "border-slate-300 bg-white text-slate-800";
+  const pillClass = (v: View) => {
+    if (explicitView) return explicitView === v ? ON : OFF;
+    if (v === "mois") return `${OFF} md:border-brand md:bg-brand md:text-white`;
+    if (v === "liste") return `${ON} md:border-slate-300 md:bg-white md:text-slate-800`;
+    return OFF;
+  };
+
   const agendaDays = (view === "semaine" ? weekDays : weeks.flat().filter((d) => d >= monthStart && d <= monthEnd)).filter((d) => byDay.has(d));
   const urgent = [
     ...data.toValidate.map((p) => ({ ...p, reason: "Dossier reçu, à ouvrir et à examiner" })),
@@ -152,10 +162,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       ) : (
         agendaDays.map((day) => (
           <section key={day} aria-label={formatDateLong(day)}>
-            <h3 className="mb-1.5 flex flex-wrap items-center gap-2 text-sm font-semibold capitalize text-slate-900">
-              {formatDateLong(day)}
-              {day === today ? <span className="rounded bg-brand px-1.5 py-0.5 text-xs font-bold normal-case text-white">Aujourd&apos;hui</span> : null}
-              {isBusy(day) ? <span className="rounded border border-amber-500 bg-amber-50 px-1.5 py-0.5 text-xs font-semibold normal-case text-amber-900">⚠ Période chargée</span> : null}
+            <h3 className="mb-1.5 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
+              <span className="first-letter:uppercase">{formatDateLong(day)}</span>
+              {day === today ? <span className="rounded bg-brand px-1.5 py-0.5 text-xs font-bold text-white">Aujourd&apos;hui</span> : null}
+              {isBusy(day) ? <span className="rounded border border-amber-500 bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-900">⚠ Période chargée</span> : null}
             </h3>
             <ul className="space-y-1.5">
               {byDay.get(day)!.map((event) => (
@@ -214,7 +224,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       ) : null}
 
       <Card
-        title={<span className="capitalize">{periodTitle}</span>}
+        title={<span className="inline-block first-letter:uppercase">{periodTitle}</span>}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link href={href({ date: previous })} className="btn-secondary" aria-label="Période précédente">
@@ -236,7 +246,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 key={v}
                 href={href({ vue: v })}
                 aria-current={explicitView === v ? "page" : undefined}
-                className={`rounded-md border px-3 py-1.5 text-sm font-medium ${explicitView === v || (!explicitView && v === "mois") ? "border-brand bg-brand text-white" : "border-slate-300 bg-white text-slate-800"}`}
+                className={`rounded-md border px-3 py-1.5 text-sm font-medium ${pillClass(v)}`}
               >
                 {VIEW_LABELS[v]}
               </Link>
