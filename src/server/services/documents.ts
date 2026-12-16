@@ -1,0 +1,184 @@
+// Documents du dossier : préparation (IA ou gabarit), rédaction, versions.
+
+import type { Actor } from "../actor";
+import type { Db } from "../db";
+import { introuvable, invalide, refuse } from "../errors";
+import { generateCirculaire, type AiProvider, type GeneratedDocument } from "../ai";
+import { loadVisibleProject, logEvent, type LoadedProject } from "./projects";
+import { buildCirculaireFacts, factsFingerprint, type CirculaireFacts } from "@/domain/circulaire";
+import { DOCUMENT_KINDS, DOCUMENT_KIND_LABELS, type DocumentKind } from "@/domain/referentiel";
+
+export type DocumentItem = {
+  id: string;
+  kind: DocumentKind;
+  title: string;
+  content: string;
+  origin: "ia" | "gabarit" | "manuel";
+  aiModel: string | null;
+  status: "brouillon" | "finalise";
+  versionNo: number;
+  /** Vrai si la fiche a changé depuis la rédaction : le document est « À revérifier ». */
+  needsReview: boolean;
+  createdByName: string;
+  updatedAt: Date;
+};
+
+async function facts(db: Db, actor: Actor, project: LoadedProject): Promise<CirculaireFacts> {
+  const room = project.fiche.roomId
+    ? await db.maybeOne<{ label: string }>("select label from ref_items where id = $1", [project.fiche.roomId])
+    : null;
+  return buildCirculaireFacts({
+    schoolName: actor.school.name,
+    fiche: project.fiche,
+    budget: project.budget,
+    classNames: project.classNames,
+    roomLabel: room?.label ?? null,
+    organizerName: project.core.organizerName,
+  });
+}
+
+/** Informations utiles affichées à côté de l'éditeur (jamais de notes internes). */
+export async function getDocumentFacts(db: Db, actor: Actor, projectId: string): Promise<CirculaireFacts> {
+  const { project } = await loadVisibleProject(db, actor, projectId);
+  return facts(db, actor, project);
+}
+
+/**
+ * « Préparer une circulaire » : propose un texte modifiable. Rien n'est
+ * enregistré tant que l'utilisateur n'a pas donné son accord.
+ */
+export async function prepareCirculaire(
+  db: Db,
+  actor: Actor,
+  projectId: string,
+  provider?: AiProvider | null,
+): Promise<GeneratedDocument & { title: string }> {
+  const { project, access } = await loadVisibleProject(db, actor, projectId);
+  if (!access.isTeam) throw refuse("Seule l'équipe du projet peut préparer un document.");
+  const data = await facts(db, actor, project);
+  const generated = provider === undefined ? await generateCirculaire(data) : await generateCirculaire(data, provider);
+  return { ...generated, title: `Circulaire aux parents — ${project.core.title}` };
+}
+
+export async function listDocuments(db: Db, actor: Actor, projectId: string): Promise<DocumentItem[]> {
+  const { project } = await loadVisibleProject(db, actor, projectId);
+  const fingerprint = factsFingerprint(await facts(db, actor, project));
+  const rows = await db.query<{
+    id: string;
+    kind: DocumentKind;
+    title: string;
+    content: string;
+    origin: DocumentItem["origin"];
+    ai_model: string | null;
+    status: DocumentItem["status"];
+    version_no: number;
+    source_fingerprint: string | null;
+    created_by_name: string;
+    updated_at: Date;
+  }>(
+    `select d.id, d.kind, d.title, d.content, d.origin, d.ai_model, d.status, d.version_no,
+            d.source_fingerprint, m.display_name as created_by_name, d.updated_at
+       from documents d join memberships m on m.id = d.created_by
+      where d.project_id = $1 order by d.created_at`,
+    [projectId],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    title: r.title,
+    content: r.content,
+    origin: r.origin,
+    aiModel: r.ai_model,
+    status: r.status,
+    versionNo: r.version_no,
+    needsReview: r.source_fingerprint !== null && r.source_fingerprint !== fingerprint,
+    createdByName: r.created_by_name,
+    updatedAt: r.updated_at,
+  }));
+}
+
+export async function getDocument(db: Db, actor: Actor, projectId: string, documentId: string): Promise<DocumentItem> {
+  const documents = await listDocuments(db, actor, projectId);
+  const document = documents.find((d) => d.id === documentId);
+  if (!document) throw introuvable("Document introuvable.");
+  return document;
+}
+
+/**
+ * Intègre un document au dossier ou enregistre une nouvelle version.
+ * Enregistrer vaut relecture : l'empreinte de la fiche est remise à jour.
+ */
+export async function saveDocument(
+  db: Db,
+  actor: Actor,
+  input: {
+    projectId: string;
+    documentId?: string | null;
+    kind: string;
+    title: string;
+    content: string;
+    origin: "ia" | "gabarit" | "manuel";
+    aiModel?: string | null;
+  },
+): Promise<string> {
+  const { project, access } = await loadVisibleProject(db, actor, input.projectId, { lock: true });
+  if (!access.isTeam) throw refuse("Seule l'équipe du projet peut modifier les documents.");
+  if (!(DOCUMENT_KINDS as readonly string[]).includes(input.kind)) throw invalide("Type de document inconnu.");
+  const title = input.title.trim().slice(0, 200) || DOCUMENT_KIND_LABELS[input.kind as DocumentKind];
+  const content = input.content.replace(/\r\n/g, "\n").trim();
+  if (content.length < 10) throw invalide("Le document est vide.");
+  if (content.length > 50_000) throw invalide("Le document est trop long.");
+  const fingerprint = factsFingerprint(await facts(db, actor, project));
+
+  if (input.documentId) {
+    const current = await db.maybeOne<{ version_no: number; content: string }>(
+      "select version_no, content from documents where school_id = $1 and project_id = $2 and id = $3 for update",
+      [actor.schoolId, input.projectId, input.documentId],
+    );
+    if (!current) throw introuvable("Document introuvable.");
+    const changed = current.content !== content;
+    const versionNo = changed ? current.version_no + 1 : current.version_no;
+    await db.query(
+      `update documents
+          set title = $2, content = $3, version_no = $4, source_fingerprint = $5,
+              origin = case when $6 then 'manuel' else origin end,
+              updated_by = $7, updated_at = now()
+        where id = $1`,
+      [input.documentId, title, content, versionNo, fingerprint, changed, actor.memberId],
+    );
+    if (changed) {
+      await db.query(
+        `insert into document_versions (school_id, document_id, version_no, content, origin, created_by)
+         values ($1, $2, $3, $4, 'manuel', $5)`,
+        [actor.schoolId, input.documentId, versionNo, content, actor.memberId],
+      );
+    }
+    return input.documentId;
+  }
+
+  const row = await db.one<{ id: string }>(
+    `insert into documents (school_id, project_id, kind, title, content, origin, ai_model, source_fingerprint, created_by, updated_by)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9) returning id`,
+    [actor.schoolId, input.projectId, input.kind, title, content, input.origin, input.aiModel ?? null, fingerprint, actor.memberId],
+  );
+  await db.query(
+    `insert into document_versions (school_id, document_id, version_no, content, origin, created_by)
+     values ($1, $2, 1, $3, $4, $5)`,
+    [actor.schoolId, row.id, content, input.origin, actor.memberId],
+  );
+  await logEvent(db, actor, input.projectId, {
+    kind: "document",
+    message: `Document ajouté au dossier : ${title}${input.origin === "gabarit" ? " (généré sans IA)" : input.origin === "ia" ? " (proposé par l'agent IA, relu)" : ""}.`,
+  });
+  return row.id;
+}
+
+export async function deleteDocument(db: Db, actor: Actor, projectId: string, documentId: string): Promise<void> {
+  const { access } = await loadVisibleProject(db, actor, projectId, { lock: true });
+  if (!access.isTeam) throw refuse("Seule l'équipe du projet peut supprimer un document.");
+  await db.query("delete from documents where school_id = $1 and project_id = $2 and id = $3", [
+    actor.schoolId,
+    projectId,
+    documentId,
+  ]);
+}
