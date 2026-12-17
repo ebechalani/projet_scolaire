@@ -46,6 +46,8 @@ export type FicheData = {
   // Pourquoi ?
   justification: string;
   axisIds: string[];
+  /** Objectifs du projet d'établissement visés par l'action. */
+  peObjectiveIds: string[];
   pathIds: string[];
   odd: number[];
   objectifs: string;
@@ -109,6 +111,7 @@ export function emptyFiche(): FicheData {
     disciplineIds: [],
     justification: "",
     axisIds: [],
+    peObjectiveIds: [],
     pathIds: [],
     odd: [],
     objectifs: "",
@@ -203,6 +206,7 @@ export const ficheSchema = z.object({
   disciplineIds: z.array(uuid).max(30).default([]),
   justification: text(5000),
   axisIds: z.array(uuid).max(30).default([]),
+  peObjectiveIds: z.array(uuid).max(30).default([]),
   pathIds: z.array(uuid).max(30).default([]),
   odd: z.array(z.number().int().min(1).max(17)).max(17).default([]),
   objectifs: text(5000),
@@ -294,7 +298,7 @@ export function fieldLabel(field: FicheField, type: ActionType | null): string {
     case "endDate":
       return type === "voyage" ? "Date de retour" : "Date de fin (si plusieurs jours)";
     case "intervenants":
-      return type === "intervention" ? "Intervenant éventuel" : "Intervenants extérieurs";
+      return "Intervenants extérieurs éventuels";
     case "transport":
       return type === "voyage" ? "Transports" : "Transport";
     default:
@@ -307,16 +311,17 @@ export const FIELD_LABELS: Partial<Record<FicheField, string>> = {
   actionType: "Type d'action",
   nature: "Nature de l'action",
   schoolYearId: "Année scolaire",
-  preparation: "Date ou période de préparation",
+  preparation: "Date de préparation",
   coorganizerIds: "Coorganisateurs",
   disciplineIds: "Disciplines",
-  justification: "Justification",
-  axisIds: "Axes du projet d'établissement",
-  pathIds: "Parcours éducatifs",
+  justification: "Pourquoi cette action ?",
+  axisIds: "Axes du projet d'établissement (PE)",
+  peObjectiveIds: "Objectifs visés du projet d'établissement (PE)",
+  pathIds: "Parcours visés",
   odd: "Objectifs de développement durable (ODD)",
-  objectifs: "Objectifs pédagogiques",
+  objectifs: "Objectifs de l'action",
   competences: "Compétences travaillées",
-  indicateurs: "Indicateurs de réussite",
+  indicateurs: "Critères d'évaluation",
   classIds: "Classes",
   groupes: "Groupes ou précisions",
   headcount: "Effectif prévisionnel",
@@ -334,10 +339,10 @@ export const FIELD_LABELS: Partial<Record<FicheField, string>> = {
   reunionParents: "Réunion des parents",
   reunionDate: "Date de la réunion des parents",
   reunionSupport: "Support de la réunion",
-  materiel: "Matériel",
-  informatique: "Informatique",
+  materiel: "Matériels",
+  informatique: "Besoins en informatique",
   locaux: "Locaux",
-  besoinsFinanciers: "Besoins financiers",
+  besoinsFinanciers: "Moyens financiers nécessaires",
   pieces: "Pièces utiles",
   communication: "Besoins de communication",
   coursPerturbes: "Cours perturbés (précisions)",
@@ -356,7 +361,7 @@ export const FORM_STEPS = [
   { key: "identification", label: "Identification" },
   { key: "pourquoi", label: "Pourquoi ?" },
   { key: "pour-qui", label: "Pour qui ?" },
-  { key: "quoi", label: "Quoi, où et quand ?" },
+  { key: "quoi", label: "Quoi ? Comment ? Où ? Quand ?" },
   { key: "moyens", label: "Moyens" },
   { key: "budget", label: "Budget" },
   { key: "recapitulatif", label: "Récapitulatif" },
@@ -382,7 +387,7 @@ export function checkCompleteness(f: FicheData, budget: BudgetSummary): Missing[
   if (!type) add("actionType", "identification", "Choisissez le type d'action.");
   if (!f.schoolYearId) add("schoolYearId", "identification", "Choisissez l'année scolaire.");
 
-  if (blank(f.objectifs)) add("objectifs", "pourquoi", "Précisez les objectifs pédagogiques.");
+  if (blank(f.objectifs)) add("objectifs", "pourquoi", "Précisez les objectifs de l'action.");
 
   if (f.classIds.length === 0 && blank(f.groupes)) {
     add("classIds", "pour-qui", "Indiquez les classes ou les groupes concernés.");

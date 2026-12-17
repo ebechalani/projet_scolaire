@@ -14,10 +14,10 @@ export type FicheLabels = {
 
 export const STEP_FIELDS: Record<Exclude<FormStepKey, "recapitulatif" | "budget">, FicheField[]> = {
   identification: ["title", "actionType", "nature", "schoolYearId", "preparation", "coorganizerIds", "disciplineIds"],
-  pourquoi: ["justification", "objectifs", "competences", "indicateurs", "axisIds", "pathIds", "odd"],
+  pourquoi: ["justification", "axisIds", "peObjectiveIds", "objectifs", "competences", "pathIds", "odd"],
   "pour-qui": ["classIds", "groupes", "headcount", "accompanistIds", "accompagnateursExternes", "intervenants"],
   quoi: ["description", "startDate", "roomId", "location", "transport", "meetingPoint", "programme", "equipe", "reservations", "etapes", "hebergement", "documentsAttendus", "reunionParents", "reunionSupport"],
-  moyens: ["materiel", "informatique", "locaux", "besoinsFinanciers", "communication", "pieces", "perturbations", "coursPerturbes", "remplacements", "formation", "notesInternes"],
+  moyens: ["materiel", "informatique", "locaux", "besoinsFinanciers", "communication", "pieces", "perturbations", "coursPerturbes", "remplacements", "formation", "indicateurs", "notesInternes"],
 };
 
 /** « mardi 9 février 2027, de 10 h à 11 h — 4e B — Mme Martin (histoire) — remplacement à prévoir » */
@@ -48,6 +48,7 @@ export function displayField(field: FicheField, f: FicheData, labels: FicheLabel
     case "coorganizerIds":
     case "disciplineIds":
     case "axisIds":
+    case "peObjectiveIds":
     case "pathIds":
     case "classIds":
     case "accompanistIds":

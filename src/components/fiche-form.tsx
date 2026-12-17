@@ -39,6 +39,7 @@ export type FicheFormOptions = {
   cycles: { id: string; name: string; levels: { id: string; name: string; classes: { id: string; name: string }[] }[] }[];
   disciplines: Option[];
   axes: Option[];
+  objectifsPE: Option[];
   parcours: Option[];
   salles: Option[];
   currencies: string[];
@@ -267,7 +268,7 @@ export function FicheForm({
     );
   const dateOrTime = (field: NullableTextField, kind: "date" | "time", opts: { hint?: ReactNode } = {}) =>
     wrap(field, <input id={`f-${field}`} type={kind} className="input" value={fiche[field] ?? ""} onChange={(e) => set(field, e.target.value || null)} aria-invalid={missingFor(field) ? true : undefined} />, opts);
-  const checks = (field: "coorganizerIds" | "disciplineIds" | "axisIds" | "pathIds" | "accompanistIds", choices: Option[], opts: { hint?: ReactNode; empty: string }) =>
+  const checks = (field: "coorganizerIds" | "disciplineIds" | "axisIds" | "peObjectiveIds" | "pathIds" | "accompanistIds", choices: Option[], opts: { hint?: ReactNode; empty: string }) =>
     wrap(
       field,
       choices.length === 0 ? (
@@ -377,10 +378,10 @@ export function FicheForm({
     pourquoi: (
       <div className="space-y-5">
         {area("justification", { hint: "Pourquoi cette action, pour ces élèves, à ce moment de l'année ?" })}
+        {checks("axisIds", options.axes, { empty: "L'administrateur local n'a pas encore saisi les axes du projet d'établissement." })}
+        {checks("peObjectiveIds", options.objectifsPE, { empty: "L'administrateur local n'a pas encore saisi les objectifs du projet d'établissement." })}
         {area("objectifs", { rows: 4 })}
         {area("competences")}
-        {area("indicateurs", { hint: "Comment saurez-vous que l'action a atteint ses objectifs ?" })}
-        {checks("axisIds", options.axes, { empty: "L'administrateur local n'a pas encore saisi les axes du projet d'établissement." })}
         {checks("pathIds", options.parcours, { empty: "Aucun parcours éducatif n'est paramétré." })}
         {wrap(
           "odd",
@@ -597,6 +598,7 @@ export function FicheForm({
           )}
           {fiche.formation !== "aucune" ? input("formationDetail", { maxLength: 2000 }) : null}
         </div>
+        {area("indicateurs", { hint: "Comment saurez-vous que l'action a atteint ses objectifs ?" })}
         {area("notesInternes", { hint: "Réservées au personnel autorisé : jamais reprises dans les documents destinés aux familles." })}
       </div>
     ),

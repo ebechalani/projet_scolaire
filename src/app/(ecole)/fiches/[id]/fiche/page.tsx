@@ -48,6 +48,7 @@ export default async function FichePage({ params, searchParams }: { params: Prom
     })),
     disciplines: items("discipline", fiche.disciplineIds),
     axes: items("axe", fiche.axisIds),
+    objectifsPE: items("objectif_pe", fiche.peObjectiveIds),
     parcours: items("parcours", fiche.pathIds),
     salles: items("salle", fiche.roomId ? [fiche.roomId] : []),
     currencies: refs.currencies.filter((c) => c.active).map((c) => c.code),

@@ -1,10 +1,11 @@
 // Règles métier du deuxième lot, sans base de données.
 
 import { describe, expect, it } from "vitest";
-import { buildDocumentExport, exportFileName } from "@/domain/export";
+import { buildDocumentExport, buildFicheExport, exportFileName, ficheFormGroups, financeGrid, visaBlocks, type ExportBlock } from "@/domain/export";
+import { emptyFiche, type FicheData } from "@/domain/fiche";
 import { matchPeriod, matchPeriods, type Period } from "@/domain/periodes";
 import { allowedTransitions, dueDateFrom, isLate, sanitizeProposal, taskProgress } from "@/domain/taches";
-import { computeBudget } from "@/domain/budget";
+import { computeBudget, computeFinance, type FinanceLineInput } from "@/domain/budget";
 import { extractAmounts, extractDates, extractTimes, normalizeText, verifyDocument, type VerificationFacts } from "@/domain/verification";
 import { buildEmail } from "@/server/services/emails";
 import { fitLogo, prepareLogo } from "@/server/export/image";
@@ -137,6 +138,119 @@ describe("exports", () => {
     expect(review.draftNotice).toContain("à revérifier");
     expect((await renderDocx(review, null)).subarray(0, 2).toString("latin1")).toBe("PK");
     expect((await renderPdf(review, null)).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  });
+
+  // ── Fiche exportée selon le formulaire papier de l'établissement ────────────
+  const names = { an: "2026-2027", c: "4e B", axe: "Culture scientifique", obj: "Renforcer la culture scientifique", par: "Parcours Avenir", coll: "Léa Martin" };
+  const lines = [
+    { label: "Transport en bus", amount: 120, currency: "USD", basis: "global" as const, payer: "etablissement" as const },
+    { label: "Entrées au musée", amount: 10, currency: "USD", basis: "par_eleve" as const, payer: "familles" as const },
+  ];
+  const sortie: FicheData = {
+    ...emptyFiche(),
+    title: "Visite du musée", actionType: "sortie", schoolYearId: "an", classIds: ["c"], headcount: 24,
+    axisIds: ["axe"], peObjectiveIds: ["obj"], pathIds: ["par"], odd: [4],
+    startDate: "2027-02-10", startTime: "08:00", endTime: "13:00", location: "Musée des sciences", transport: "Départ en bus",
+    budgetStatus: "chiffre", budgetLines: lines, notesInternes: "NOTE-INTERNE",
+  };
+  const labels = { names, organizerName: "Karim Haddad" };
+  const noFinance = { lines: [], totals: [], notes: null };
+  const textOf = (blocks: ExportBlock[]) => JSON.stringify(blocks);
+
+  it("reprend les rubriques du formulaire papier, dans l'ordre, et n'ajoute les autres que si elles sont renseignées", () => {
+    const empty = ficheFormGroups(emptyFiche(), labels, computeBudget([], null), { internalNotes: true, pieces: [] });
+    expect(empty.map((g) => g.label)).toEqual([null, "Pourquoi ?", "Pour qui ?", "Quoi ? Comment ? Où ? Quand ?"]);
+    expect(empty.flatMap((g) => g.rows.map((r) => r.label))).toEqual([
+      "Intitulé de l'action", "Type de l'action", "Date de préparation", "Organisateur",
+      "Pourquoi ?", "Axe relatif du PE *", "Objectifs visés du PE *", "Objectifs de l'action", "Parcours et ODD visés",
+      "Classe(s) concernée(s)", "Effectif", "Accompagnateur(s)", "Intervenants extérieurs éventuels",
+      "Date de l'action", "Lieu", "Descriptif de l'action", "Horaire", "Matériels", "Besoins en informatique", "Moyens financiers nécessaires", "Critères d'évaluation",
+    ]);
+    // Une rubrique vide reste présente, pour une fiche imprimée à compléter.
+    expect(empty[1].rows[0].value).toBe("—");
+
+    const filled = ficheFormGroups(sortie, labels, computeBudget(lines, 24), { internalNotes: true, pieces: ["Devis (devis.pdf)"] });
+    const rows = Object.fromEntries(filled.flatMap((g) => g.rows.map((r) => [r.label, r.value])));
+    expect(rows["Objectifs visés du PE *"]).toBe("• Renforcer la culture scientifique");
+    expect(rows["Parcours et ODD visés"]).toBe("• Parcours Avenir\n• ODD 4 : Éducation de qualité");
+    expect(rows["Date de l'action"]).toBe("mercredi 10 février 2027");
+    expect(rows["Horaire"]).toBe("Heure de départ : 8 h\nHeure de retour : 13 h");
+    expect(rows["Transport"]).toBe("Départ en bus");
+    expect(rows["Moyens financiers nécessaires"]).toContain("Total USD : 360 USD");
+    expect(rows["Pièces jointes au dossier"]).toBe("• Devis (devis.pdf)");
+    expect(rows["Notes internes"]).toBe("NOTE-INTERNE");
+    const withoutNotes = ficheFormGroups(sortie, labels, computeBudget(lines, 24), { internalNotes: false, pieces: [] });
+    expect(JSON.stringify(withoutNotes)).not.toContain("NOTE-INTERNE");
+  });
+
+  it("remplit la partie financière d'après l'organisateur, puis d'après le service financier dès qu'il a saisi sa section", () => {
+    const budget = computeBudget(lines, 24);
+    const derived = financeGrid({ fiche: sortie, budget, finance: noFinance });
+    const cells = (block: ExportBlock) => (block.type === "grid" ? block.rows.map((r) => r.cells.map((c) => c.text)) : []);
+    expect(cells(derived.block)).toEqual([
+      ["Budget"],
+      ["Recettes", "Dépenses"],
+      ["Participation des familles (10 USD par élève)", "240 USD", "Transport en bus", "120 USD"],
+      ["Budget de l'établissement", "120 USD", "Entrées au musée (par élève)", "10 USD"],
+      ["", "", "", ""],
+      ["Total :", "360 USD", "Total :", "360 USD"],
+      ["Remarques éventuelles :", ""],
+    ]);
+    expect(derived.source).toContain("n'a pas encore renseigné");
+
+    const financeLines: FinanceLineInput[] = [
+      { label: "Participation des familles", amount: 240, currency: "USD", nature: "recette", phase: "previsionnel", payer: "familles" },
+      { label: "Bus", amount: 130, currency: "USD", nature: "depense", phase: "previsionnel", payer: "etablissement" },
+    ];
+    const entered = financeGrid({ fiche: sortie, budget, finance: { lines: financeLines, totals: computeFinance(financeLines), notes: "REMARQUE-FINANCE" } });
+    expect(textOf([entered.block])).toContain("130 USD");
+    expect(textOf([entered.block])).toContain("REMARQUE-FINANCE");
+    expect(entered.source).toContain("saisies par le service financier");
+
+    const free = financeGrid({ fiche: { ...sortie, budgetStatus: "gratuit", budgetLines: [] }, budget: computeBudget([], 24), finance: noFinance });
+    expect(textOf([free.block])).toContain("Action gratuite");
+    // Un montant inconnu n'est jamais présenté comme une gratuité.
+    const unknown = financeGrid({ fiche: { ...sortie, budgetStatus: "inconnu", budgetLines: [] }, budget: computeBudget([], 24), finance: noFinance });
+    expect(textOf([unknown.block])).toContain("Montant pas encore connu");
+    expect(textOf([unknown.block])).not.toContain("gratuite");
+  });
+
+  it("ne coche une case de visa et n'inscrit une signature que pour une décision réellement prise", () => {
+    expect(visaBlocks([])).toEqual([{ type: "note", text: expect.stringContaining("déterminé au dépôt") }]);
+    const [grid] = visaBlocks([
+      { label: "Direction du cycle", status: "validee", decidedByName: "Rima Saad", decidedOn: "3 février 2027 à 9 h", comment: null },
+      { label: "Service financier", status: "refusee", decidedByName: "Georges Nassar", decidedOn: "4 février 2027 à 9 h", comment: "Budget dépassé." },
+      { label: "Chef d'établissement", status: "a_venir", decidedByName: null, decidedOn: null, comment: null },
+      { label: "Étape supplémentaire", status: "en_examen", decidedByName: null, decidedOn: null, comment: null },
+    ]);
+    if (grid.type !== "grid") throw new Error("tableau attendu");
+    expect(grid.keepTogether).toBe(true);
+    // Trois cases par ligne, comme sur le formulaire ; la dernière ligne porte les motifs de refus.
+    expect(grid.rows.map((r) => r.cells.length)).toEqual([3, 3, 2]);
+    const [direction, finance, chef] = grid.rows[0].cells;
+    expect(direction.text).toBe("Validé : ☒\nRefusé : ☐\nSignature : Rima Saad (visa électronique)\nDate : 3 février 2027 à 9 h");
+    expect(finance.text).toContain("Validé : ☐\nRefusé : ☒");
+    expect(chef.text).toBe("Validé : ☐\nRefusé : ☐\nSignature : \nDate : ");
+    expect(grid.rows[2].cells[1].text).toBe("Service financier : Budget dépassé.");
+  });
+
+  it("produit la fiche en Word et en PDF, y compris avec un descriptif de plusieurs pages", async () => {
+    const long = Array.from({ length: 400 }, (_, i) => `Phrase ${i + 1} du descriptif.`).join(" ");
+    const doc = buildFicheExport({
+      school, fiche: { ...sortie, description: long }, budget: computeBudget(lines, 24), labels, statusLabel: "Déposée", draft: true,
+      versionLabel: "Version 1", today: "2027-02-01", internalNotes: true, finance: noFinance, pieces: [],
+      visas: [{ label: "Direction du cycle", status: "recue", decidedByName: null, decidedOn: null, comment: null }],
+    });
+    expect(doc.title).toBe("Fiche action");
+    expect(doc.overline).toBe("Année scolaire 2026-2027");
+    expect(doc.draftNotice).toContain("DOCUMENT DE TRAVAIL");
+    expect(doc.fileName).toBe("Fiche-action-Visite-du-musee");
+    expect(textOf(doc.blocks)).toContain("Partie réservée au service financier");
+    expect((await renderDocx(doc, null)).subarray(0, 2).toString("latin1")).toBe("PK");
+    const pdf = await renderPdf(doc, null);
+    expect(pdf.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    // Le descriptif long se répartit sur plusieurs pages au lieu de déborder.
+    expect((pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length).toBeGreaterThan(2);
   });
 
   it("n'intègre un logo que s'il est lisible par Word et PDF", () => {

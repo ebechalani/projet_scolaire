@@ -692,6 +692,11 @@ export async function openRevision(db: Db, actor: Actor, projectId: string, reas
 
 // ── Section réservée au service financier ────────────────────────────────────
 
+/** Les remarques du service financier ne sont lues ni par l'équipe du projet ni par les simples lecteurs. */
+export function seesFinanceNotes(actor: Actor, access: Access): boolean {
+  return hasRole(actor, "finance", "chef_etablissement", "direction_cycle") && !access.isTeam;
+}
+
 export type FinanceSection = {
   lines: FinanceLineInput[];
   totals: FinanceTotals[];

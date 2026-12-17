@@ -50,11 +50,14 @@ test("scénarios 3 à 7 : fiche, budget, chevauchement, circuit à trois visas, 
 
   await karim.getByRole("radio", { name: /^Sortie/ }).check();
   await rubrique(karim, /Pourquoi/).click();
+  // Rubriques du formulaire papier de l'établissement, dont les objectifs visés du projet d'établissement.
+  await karim.getByLabel("Culture scientifique", { exact: true }).check();
+  await karim.getByLabel("Renforcer la culture scientifique", { exact: true }).check();
   await karim.locator("#f-objectifs").fill("Relier les expériences observées au programme de sciences de l'année.");
   await rubrique(karim, /Pour qui/).click();
   await karim.getByLabel("4e B", { exact: true }).check();
   await karim.locator("#f-headcount").fill("24");
-  await rubrique(karim, /Quoi, où et quand/).click();
+  await rubrique(karim, /Quoi \?/).click();
   await karim.locator("#f-description").fill("Visite guidée du musée suivie d'un atelier d'expériences.");
   await karim.locator("#f-startDate").fill("2027-02-09");
   await karim.locator("#f-startTime").fill("08:00");
@@ -68,7 +71,7 @@ test("scénarios 3 à 7 : fiche, budget, chevauchement, circuit à trois visas, 
   // Reprise du brouillon : l'enregistrement automatique survit à un rechargement.
   await saved(karim);
   await karim.reload();
-  await rubrique(karim, /Quoi, où et quand/).click();
+  await rubrique(karim, /Quoi \?/).click();
   await expect(karim.locator("#f-location")).toHaveValue("Musée des sciences");
 
   // Récapitulatif : le budget manque, le lien ramène à la rubrique concernée.
@@ -100,7 +103,7 @@ test("scénarios 3 à 7 : fiche, budget, chevauchement, circuit à trois visas, 
   await rubrique(karim, /Récapitulatif/).click();
   await expect(karim.getByText("La fiche est complète.")).toBeVisible();
   await expect(karim.getByText("Chevauchement possible avec une autre action")).toBeVisible();
-  await rubrique(karim, /Quoi, où et quand/).click();
+  await rubrique(karim, /Quoi \?/).click();
   await karim.locator("#f-startDate").fill("2027-02-10");
   await rubrique(karim, /Récapitulatif/).click();
   await expect(karim.getByText("Chevauchement possible avec une autre action")).toHaveCount(0);
@@ -289,7 +292,7 @@ test("deuxième lot : période bloquée, dérogation nominative tracée et suivi
   await rubrique(lea, /Pour qui/).click();
   await lea.getByLabel("Tle A", { exact: true }).check();
   await lea.locator("#f-headcount").fill("20");
-  await rubrique(lea, /Quoi, où et quand/).click();
+  await rubrique(lea, /Quoi \?/).click();
   await lea.locator("#f-description").fill("Conférence d'une heure avec une conseillère d'orientation.");
   await lea.locator("#f-startDate").fill("2027-02-09");
   await lea.locator("#f-startTime").fill("10:00");

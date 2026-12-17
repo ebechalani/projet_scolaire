@@ -3,16 +3,17 @@ import { FinanceForm } from "@/components/finance-form";
 import { Alert, Card, Empty } from "@/components/ui";
 import { formatAmount, toCents } from "@/domain/budget";
 import { BUDGET_STATUS_LABELS } from "@/domain/referentiel";
-import { asActor, hasRole } from "@/server/actor";
+import { asActor } from "@/server/actor";
 import { loadDossier } from "@/server/dossier";
 import { loadReferentials } from "@/server/services/referentials";
+import { seesFinanceNotes } from "@/server/services/workflow";
 
 export default async function BudgetPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { actor, dossier } = await loadDossier(id);
   const { fiche, budget, core } = dossier.project;
   const { access, finance } = dossier;
-  const seesNotes = hasRole(actor, "finance", "chef_etablissement", "direction_cycle") && !access.isTeam;
+  const seesNotes = seesFinanceNotes(actor, access);
   const currencies = access.canEditFinance
     ? (await asActor(actor, (db) => loadReferentials(db, actor))).currencies.filter((c) => c.active).map((c) => c.code)
     : [];
@@ -93,7 +94,7 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
         ) : null}
         {fiche.besoinsFinanciers ? (
           <p className="mt-3 whitespace-pre-line text-sm text-slate-800">
-            <span className="font-semibold">Besoins financiers : </span>
+            <span className="font-semibold">Moyens financiers nécessaires : </span>
             {fiche.besoinsFinanciers}
           </p>
         ) : null}

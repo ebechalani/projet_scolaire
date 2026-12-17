@@ -203,7 +203,7 @@ les bases utilisées (`…_test`, `…_e2e`) sont distinctes de la base de trava
 | Lecture des dates, heures et montants d'un texte, transitions des tâches, périodes, rendu Word et PDF, construction des e-mails | `tests/unit/lot2.test.ts` |
 | Scénarios 1 à 7 dans le navigateur : inscription, circuits, fiche, chevauchement, trois visas, documents, vérification, tâches, pièces, exports, liens directs entre écoles, période bloquée et dérogation, vie scolaire | `tests/e2e/parcours.spec.ts` |
 
-Dernière exécution : 98 tests unitaires et d'intégration et 4 parcours de
+Dernière exécution : 102 tests unitaires et d'intégration et 4 parcours de
 navigateur réussis, typage, analyse statique et compilation de production sans
 erreur.
 
@@ -258,6 +258,19 @@ Deuxième lot :
   horaires, classes, lieu, rendez-vous et tarif de chaque document par rapport
   à la fiche, avec les deux valeurs côte à côte. Un document dont la fiche a
   changé est marqué « À revérifier » sans que son texte soit modifié.
+- **Fiche action conforme au formulaire papier de l'établissement** : mêmes
+  rubriques et mêmes intitulés (« Pourquoi ? », « Axe relatif du PE »,
+  « Objectifs visés du PE », « Objectifs de l'action », « Parcours et ODD
+  visés », « Pour qui ? », « Quoi ? Comment ? Où ? Quand ? », « Matériels »,
+  « Besoins en informatique », « Moyens financiers nécessaires », « Critères
+  d'évaluation »). Les objectifs du projet d'établissement sont une liste
+  paramétrable, comme les axes (*Paramètres → Listes de référence*). L'export
+  Word et PDF de la fiche reprend la mise en page du formulaire : tableau des
+  rubriques, « Partie réservée au service financier » (recettes, dépenses,
+  remarques), une case par visa du circuit (« Validé », « Refusé »,
+  « Signature », « Date ») et « Si refus, raison(s) de la décision ». Les
+  rubriques propres à l'application (transport, cours perturbés, etc.)
+  s'ajoutent dans le groupe correspondant lorsqu'elles sont renseignées.
 - **Exports** Word (.docx, modifiable) et PDF de la fiche et de chaque document,
   avec l'en-tête et le logo de l'établissement ; mention « Projet » sur tout
   document non finalisé ; impression.
@@ -415,7 +428,10 @@ migration lourde.
 | Période bloquée | La dérogation est accordée par l'administrateur local, à une personne, pour une période. Une période limitée à des niveaux n'est qu'une alerte tant que la fiche ne désigne aucune classe |
 | Vie scolaire | Consultation par la vie scolaire, la direction et l'administration ; saisie par la vie scolaire seule |
 | Vérification du dossier | Entièrement déterministe ; porte sur les documents rédigés dans l'application, pas sur le contenu des pièces jointes |
-| Fiche exportée | Document interne : elle comprend les notes internes, pour les seules personnes qui peuvent déjà ouvrir le dossier |
+| Fiche exportée | Document interne, présenté comme le formulaire papier : elle comprend les notes internes, pour les seules personnes qui peuvent déjà ouvrir le dossier. Les remarques du service financier n'y figurent que pour la finance, la direction et le chef d'établissement |
+| Cases de visa de la fiche exportée | Une case par étape du circuit de la version en cours. Une case n'est cochée et « signée » que si la décision a été prise dans l'application : la signature est la mention du visa électronique (nom et date), pas une signature manuscrite. Les cases en attente restent vides et peuvent être signées à la main |
+| Partie financière de la fiche exportée | Recettes et dépenses du service financier dès qu'il a saisi sa section ; sinon, déduites des besoins de l'organisateur, avec une mention qui le précise |
+| En-tête des exports | Un seul logo (celui de l'établissement). Les logos de réseau à droite de l'en-tête papier ne sont pas repris |
 | E-mails | Désactivés par défaut dans chaque établissement ; chaque membre peut les refuser pour lui-même |
 | Retards | Une seule notification par tâche en retard (une nouvelle si l'échéance est modifiée) ; contrôle quotidien |
 
@@ -449,7 +465,8 @@ En production, définissez `NODE_ENV=production`, ne définissez pas
 Ces fonctions **ne sont pas développées** et n'apparaissent donc pas dans
 l'interface.
 
-**Reste du deuxième lot, reporté** — délégation ou réaffectation d'une étape de
+**Reste du deuxième lot, reporté** — second logo dans l'en-tête des exports
+(logos de réseau) ; délégation ou réaffectation d'une étape de
 validation en cas d'absence ; demande de dérogation déposée depuis la fiche
 (aujourd'hui, l'enseignant la demande à l'administration, qui l'accorde dans les
 paramètres) ; prise en compte du contenu des pièces jointes par « Vérifier le

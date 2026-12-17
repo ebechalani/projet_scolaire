@@ -409,6 +409,7 @@ export async function saveFiche(db: Db, actor: Actor, projectId: string, input: 
   };
   f.disciplineIds = await refIds(f.disciplineIds, "discipline");
   f.axisIds = await refIds(f.axisIds, "axe");
+  f.peObjectiveIds = await refIds(f.peObjectiveIds, "objectif_pe");
   f.pathIds = await refIds(f.pathIds, "parcours");
 
   const members = await existingIds(

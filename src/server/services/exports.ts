@@ -11,10 +11,9 @@ import { listAttachments } from "./attachments";
 import { getDocument } from "./documents";
 import { displayStatus } from "./projects";
 import { getLogo, getSchoolSettings } from "./referentials";
-import { getDossier } from "./workflow";
+import { getDossier, seesFinanceNotes } from "./workflow";
 import { formatInstant, todayIn } from "@/domain/dates";
 import { buildDocumentExport, buildFicheExport, type ExportDocument, type ExportSchool } from "@/domain/export";
-import { STEP_STATUS_LABELS } from "@/domain/referentiel";
 
 export const EXPORT_FORMATS = ["docx", "pdf"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
@@ -60,11 +59,13 @@ export async function prepareFicheExport(db: Db, actor: Actor, projectId: string
   const pieces = await listAttachments(db, actor, projectId);
   const visas = dossier.steps
     .filter((s) => s.versionNo === core.currentVersion)
-    .map((s) => {
-      const who = s.decidedByName ? ` — ${s.decidedByName}` : "";
-      const when = s.decidedAt ? `, le ${formatInstant(s.decidedAt, actor.school.timezone)}` : "";
-      return `${s.label} : ${STEP_STATUS_LABELS[s.status]}${who}${when}`;
-    });
+    .map((s) => ({
+      label: s.label,
+      status: s.status,
+      decidedByName: s.decidedByName,
+      decidedOn: s.decidedAt ? formatInstant(s.decidedAt, actor.school.timezone) : null,
+      comment: s.comment,
+    }));
   const validated = core.status === "validee" || core.status === "realisee";
   return {
     doc: buildFicheExport({
@@ -77,6 +78,11 @@ export async function prepareFicheExport(db: Db, actor: Actor, projectId: string
       versionLabel: core.currentVersion > 0 ? `Version ${core.currentVersion}` : "Brouillon jamais déposé",
       today: todayIn(actor.school.timezone),
       internalNotes: true,
+      finance: {
+        lines: dossier.finance.lines,
+        totals: dossier.finance.totals,
+        notes: seesFinanceNotes(actor, dossier.access) ? dossier.finance.notes : null,
+      },
       visas,
       pieces: pieces.map((p) => (p.label ? `${p.label} (${p.filename})` : p.filename)),
     }),

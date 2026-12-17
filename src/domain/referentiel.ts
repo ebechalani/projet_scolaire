@@ -96,11 +96,12 @@ export const FORMATION_LABELS: Record<Formation, string> = {
   suivie: "Suivie",
 };
 
-export const REF_KINDS = ["discipline", "axe", "parcours", "salle"] as const;
+export const REF_KINDS = ["discipline", "axe", "objectif_pe", "parcours", "salle"] as const;
 export type RefKind = (typeof REF_KINDS)[number];
 export const REF_KIND_LABELS: Record<RefKind, { singular: string; plural: string }> = {
   discipline: { singular: "Discipline", plural: "Disciplines" },
   axe: { singular: "Axe du projet d'établissement", plural: "Axes du projet d'établissement" },
+  objectif_pe: { singular: "Objectif du projet d'établissement", plural: "Objectifs du projet d'établissement" },
   parcours: { singular: "Parcours éducatif", plural: "Parcours éducatifs" },
   salle: { singular: "Salle réservable", plural: "Salles réservables" },
 };

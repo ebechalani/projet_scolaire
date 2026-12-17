@@ -116,7 +116,7 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
           />
           {fiche.objectifs ? (
             <div className="mt-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Objectifs pédagogiques</h3>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Objectifs de l&apos;action</h3>
               <p className="mt-1 whitespace-pre-line text-sm text-slate-900">{fiche.objectifs}</p>
             </div>
           ) : null}

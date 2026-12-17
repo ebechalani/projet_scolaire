@@ -62,6 +62,7 @@ export async function buildDemoWorld(
     structure: STRUCTURE,
     disciplines: DISCIPLINES,
     axes: ["Ouverture culturelle", "Citoyenneté et vivre-ensemble", "Culture scientifique"],
+    peObjectives: ["Développer l'autonomie et la coopération", "Renforcer la culture scientifique", "Valoriser les parcours des élèves"],
     rooms: ["Salle polyvalente", "Laboratoire de SVT", "CDI"],
     extraCurrencies: [{ code: "LBP", label: "Livre libanaise" }],
     members: [

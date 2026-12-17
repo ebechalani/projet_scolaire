@@ -38,7 +38,7 @@ import {
   updateTask,
 } from "@/server/services/tasks";
 import { countPendingDisruptions, handleDisruption, listDisruptions } from "@/server/services/vie-scolaire";
-import { cancelProject, getDossier, getVersionSnapshot, submitProject } from "@/server/services/workflow";
+import { cancelProject, getDossier, getVersionSnapshot, saveFinance, submitProject } from "@/server/services/workflow";
 import type { FicheData } from "@/domain/fiche";
 import { createWorld, expectAppError, museumVisit, person } from "../helpers";
 
@@ -554,6 +554,15 @@ describe("Pièces jointes et exports", () => {
     expect(text).toContain("Musée des sciences");
     expect(text).toContain("Devis du transporteur");
     expect(text).toContain("Visa de la direction du cycle");
+    // Présentation du formulaire papier de l'établissement.
+    expect(prepared.doc.title).toBe("Fiche action");
+    expect(text).toContain("Objectifs visés du PE *");
+    expect(text).toContain("Partie réservée au service financier");
+    expect(text).toContain("Si refus, raison(s) de la décision");
+    // Les remarques du service financier ne figurent pas dans l'export de l'organisateur.
+    await asActor(georges, (db) => saveFinance(db, georges, projectId, { lines: [], notes: "REMARQUE-RESERVEE-FINANCE" }));
+    expect(JSON.stringify((await asActor(karim, (db) => prepareFicheExport(db, karim, projectId))).doc.blocks)).not.toContain("REMARQUE-RESERVEE-FINANCE");
+    expect(JSON.stringify((await asActor(georges, (db) => prepareFicheExport(db, georges, projectId))).doc.blocks)).toContain("REMARQUE-RESERVEE-FINANCE");
     const docx = await renderExport(prepared, "docx");
     expect(docx.data.subarray(0, 2).toString("latin1")).toBe("PK");
     expect(docx.fileName).toMatch(/^Fiche-action-Musee-pieces\.docx$/);
