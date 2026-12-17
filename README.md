@@ -239,10 +239,10 @@ les bases utilisées (`…_test`, `…_e2e`) sont distinctes de la base de trava
 | Troisième lot à travers les services et la base réelle : fin du scénario 7 (action réalisée à deux coorganisateurs comptée une fois), bilan, médias privés et droits de diffusion, cycle « À préparer / Prêt / Publié », filtres, export CSV, bilan annuel, recherche, archivage, duplication ; isolation entre écoles des médias, demandes, statistiques, exports et archives | `tests/integration/lot3.test.ts` |
 | Calcul des statistiques (comptage unique, coûts par devise, délais), CSV et protection contre les formules, rédaction du bilan annuel, contrôle des droits, recherche sans accents, retrait des métadonnées JPEG et PNG | `tests/unit/lot3.test.ts` |
 | Mise en ligne : chiffrement imposé pour une base hébergée (un paramètre de l'URL ne peut pas l'affaiblir), tâche planifiée en GET et POST (fermée sans jeton, jeton refusé dans l'adresse), contrôle du compte de l'application à la migration (absent, propriétaire, trop puissant) | `tests/unit/deploiement.test.ts`, `tests/integration/deploiement.test.ts` |
-| Rôle « Proviseur adjoint » : attribution et retrait, étape de visa, lecture des dossiers déposés mais d'aucun brouillon, jamais de validation de sa propre demande, pas d'annulation, isolation entre écoles, refus par la base d'un rôle inconnu | `tests/integration/proviseur-adjoint.test.ts` |
+| Rôle « Proviseur adjoint » : attribution et retrait, étape de visa, lecture des dossiers déposés mais d'aucun brouillon, jamais de validation de sa propre demande, pas d'annulation, consultation du suivi de la vie scolaire sans saisie, isolation entre écoles, refus par la base d'un rôle inconnu | `tests/integration/proviseur-adjoint.test.ts` |
 | Scénarios 1 à 7 dans le navigateur : inscription, circuits, fiche, chevauchement, trois visas, documents, vérification, tâches, pièces, exports, liens directs entre écoles, période bloquée et dérogation, vie scolaire ; troisième lot : bilan, dépôt d'un média et droits, demande publiée par le service communication, statistiques, CSV, bilan annuel, duplication, archivage, liens directs refusés à l'école B | `tests/e2e/parcours.spec.ts` |
 
-Dernière exécution : 171 tests unitaires et d'intégration et 5 parcours de
+Dernière exécution : 172 tests unitaires et d'intégration et 5 parcours de
 navigateur réussis, typage, analyse statique et compilation de production sans
 erreur.
 
@@ -497,7 +497,7 @@ migration lourde.
 | Brouillon jamais déposé | Visible de l'organisateur, des coorganisateurs et des accompagnateurs |
 | Dossier déposé | Lisible par l'organisateur, les coorganisateurs, les accompagnateurs, le chef d'établissement, le proviseur adjoint, le service financier, la direction des cycles concernés et toute personne nommée sur une étape ; les autres voient seulement le créneau au calendrier |
 | Équipe du projet | Organisateur et coorganisateurs : ils modifient la fiche, ne décident d'aucune étape et ne touchent pas à la section financière |
-| Proviseur adjoint | Rôle attribuable dans *Paramètres → Membres*. Il peut porter une étape de visa et lit tous les dossiers déposés, comme le chef d'établissement. L'annulation d'une action reste réservée à l'équipe et au chef d'établissement ; le suivi de la vie scolaire ne lui est pas ouvert |
+| Proviseur adjoint | Rôle attribuable dans *Paramètres → Membres*. Il peut porter une étape de visa et lit tous les dossiers déposés, comme le chef d'établissement. Il consulte le suivi de la vie scolaire pour tous les cycles, sans pouvoir y saisir un traitement. L'annulation d'une action reste réservée à l'équipe et au chef d'établissement |
 | Section financière | Modifiable par le service financier ; lignes lisibles par qui peut ouvrir le dossier ; notes réservées à la finance, à la direction, au proviseur adjoint et au chef d'établissement |
 | Choix d'une règle | La plus précise l'emporte (type, puis cycle, puis budget) ; à égalité, examen explicite |
 | Examen explicite | Passe par le circuit par défaut, avec commentaire obligatoire |
@@ -512,7 +512,7 @@ migration lourde.
 | Pièces jointes | Stockées dans PostgreSQL, derrière les mêmes politiques d'isolation ; 4 Mo par fichier, 25 par dossier ; pdf, docx, xlsx, pptx, odt, ods, png, jpg, txt, csv. Retrait possible tant que la fiche est modifiable. Un stockage objet privé pourra les remplacer sans changer l'interface |
 | Tâches | Gérées par l'équipe du projet ; le responsable et le validateur changent l'état ; le responsable voit sa tâche sans accéder au dossier |
 | Période bloquée | La dérogation est accordée par l'administrateur local, à une personne, pour une période. Une période limitée à des niveaux n'est qu'une alerte tant que la fiche ne désigne aucune classe |
-| Vie scolaire | Consultation par la vie scolaire, la direction et l'administration ; saisie par la vie scolaire seule |
+| Vie scolaire | Consultation par la vie scolaire, la direction (chef d'établissement, proviseur adjoint, direction du cycle) et l'administration ; saisie par la vie scolaire seule |
 | Vérification du dossier | Entièrement déterministe ; porte sur les documents rédigés dans l'application, pas sur le contenu des pièces jointes |
 | Fiche exportée | Document interne, présenté comme le formulaire papier : elle comprend les notes internes, pour les seules personnes qui peuvent déjà ouvrir le dossier. Les remarques du service financier n'y figurent que pour la finance, la direction, le proviseur adjoint et le chef d'établissement |
 | Cases de visa de la fiche exportée | Une case par étape du circuit de la version en cours. Une case n'est cochée et « signée » que si la décision a été prise dans l'application : la signature est la mention du visa électronique (nom et date), pas une signature manuscrite. Les cases en attente restent vides et peuvent être signées à la main |

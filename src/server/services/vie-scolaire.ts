@@ -47,7 +47,9 @@ export type DisruptedProject = {
   pending: number;
 };
 
-const VIEWER_ROLES = ["vie_scolaire", "chef_etablissement", "direction_cycle", "admin"] as const;
+const VIEWER_ROLES = ["vie_scolaire", "chef_etablissement", "proviseur_adjoint", "direction_cycle", "admin"] as const;
+/** Rôles qui suivent tous les cycles, même si la personne est aussi CPE de certains cycles. */
+const ALL_CYCLES_ROLES = ["chef_etablissement", "proviseur_adjoint", "admin"] as const;
 
 export function canViewVieScolaire(actor: Actor): boolean {
   return hasRole(actor, ...VIEWER_ROLES);
@@ -101,7 +103,7 @@ export async function listDisruptions(db: Db, actor: Actor, options: { from?: st
     from,
   ]);
   // Un CPE rattaché à certains cycles ne voit que les actions qui les concernent.
-  const scoped = hasRole(actor, "vie_scolaire") && !hasRole(actor, "chef_etablissement", "admin") ? actor.cycleIds : [];
+  const scoped = hasRole(actor, "vie_scolaire") && !hasRole(actor, ...ALL_CYCLES_ROLES) ? actor.cycleIds : [];
   const visible = rows.filter((r) => hasDisruptions(r.details) && coversCycles(scoped, r.cycle_ids));
   if (visible.length === 0) return [];
 
@@ -183,7 +185,7 @@ export async function handleDisruption(
   const reset = input.status === "a_traiter";
   if (!reset && !(HANDLING_STATUSES as readonly string[]).includes(input.status)) throw invalide("Traitement inconnu.");
   const row = await db.maybeOne<Row>(`${SQL_PROJECTS} and p.id = $2 for update of p`, [actor.schoolId, input.projectId]);
-  if (!row || !coversCycles(hasRole(actor, "chef_etablissement", "admin") ? [] : actor.cycleIds, row.cycle_ids)) {
+  if (!row || !coversCycles(hasRole(actor, ...ALL_CYCLES_ROLES) ? [] : actor.cycleIds, row.cycle_ids)) {
     throw introuvable("Action introuvable.");
   }
   const perturbation = (row.details.perturbations ?? []).find((p) => p.id === input.disruptionId);
