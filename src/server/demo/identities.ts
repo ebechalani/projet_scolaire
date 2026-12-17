@@ -47,6 +47,7 @@ export const DEMO_IDENTITIES: DemoIdentity[] = [
   identity("a-finance", "École A — Lycée des Cèdres", A, 106, "Georges Nassar", "georges.nassar@cedres.example", "Service financier"),
   identity("a-chef", "École A — Lycée des Cèdres", A, 107, "Hala Farah", "hala.farah@cedres.example", "Cheffe d'établissement"),
   identity("a-vie-scolaire", "École A — Lycée des Cèdres", A, 108, "Sami Rahme", "sami.rahme@cedres.example", "CPE — vie scolaire"),
+  identity("a-communication", "École A — Lycée des Cèdres", A, 110, "Jad Tabet", "jad.tabet@cedres.example", "Chargé de communication"),
   identity("a-sans-acces", "École A — Lycée des Cèdres", A, 109, "Paul Visiteur", "paul.visiteur@cedres.example", "Compte Microsoft de la même organisation, sans autorisation locale"),
 
   identity("b-admin", "École B — Collège Les Oliviers", B, 201, "Omar Fayad", "omar.fayad@oliviers.example", "Administrateur local et chef d'établissement"),

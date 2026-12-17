@@ -3,9 +3,11 @@
 
 import { hasRole, type Actor } from "../actor";
 import type { Db } from "../db";
-import { conflit, introuvable, invalide, refuse } from "../errors";
+import { AppError, conflit, introuvable, invalide, refuse } from "../errors";
 import { loadRules } from "./workflow-config";
 import { notify } from "./notifications";
+import { findPeriodAlerts, type PeriodAlert } from "./periods";
+import { notifyVieScolaire } from "./vie-scolaire";
 import {
   directionCovers,
   findConflicts,
@@ -17,7 +19,7 @@ import {
 } from "./projects";
 import { computeFinance, type FinanceLineInput, type FinanceTotals } from "@/domain/budget";
 import { selectCircuit, type CircuitSelection, type RuleStep } from "@/domain/circuit";
-import { checkCompleteness, circuitFingerprint, completenessWarnings, type Missing } from "@/domain/fiche";
+import { checkCompleteness, circuitFingerprint, completenessWarnings, effectiveEndDate, type Missing } from "@/domain/fiche";
 import { ROLE_LABELS, type Role, type StepStatus, type VisaRole } from "@/domain/referentiel";
 
 // ── Étapes ───────────────────────────────────────────────────────────────────
@@ -177,6 +179,8 @@ type Snapshot = {
   fiche: LoadedProject["fiche"];
   budget: LoadedProject["budget"];
   labels: { classes: string[]; organizer: string };
+  /** Pièces jointes au moment du dépôt (absent des versions antérieures au lot 2). */
+  pieces?: { filename: string; label: string; sha256: string }[];
   fingerprint: string;
   timezone: string;
 };
@@ -188,6 +192,22 @@ async function buildFacts(project: LoadedProject) {
     budgetStatus: project.fiche.budgetStatus,
     budget: project.budget,
   };
+}
+
+function periodTarget(actor: Actor, project: LoadedProject, includeActor = true) {
+  return {
+    beneficiaryIds: includeActor ? [project.core.organizerId, actor.memberId] : [project.core.organizerId],
+    startDate: project.fiche.startDate,
+    endDate: effectiveEndDate(project.fiche),
+    actionType: project.fiche.actionType,
+    levelIds: project.levelIds,
+  };
+}
+
+/** Périodes sensibles ou bloquées qui concernent la fiche (pour l'équipe : dérogations de la personne connectée comprises). */
+export async function projectPeriodAlerts(db: Db, actor: Actor, projectId: string): Promise<PeriodAlert[]> {
+  const { project, access } = await loadVisibleProject(db, actor, projectId);
+  return findPeriodAlerts(db, actor, periodTarget(actor, project, access.isTeam));
 }
 
 export class IncompleteError extends Error {
@@ -211,6 +231,19 @@ export async function submitProject(db: Db, actor: Actor, projectId: string): Pr
 
   const missing = checkCompleteness(fiche, project.budget);
   if (missing.length > 0) throw new IncompleteError(missing);
+
+  // Périodes bloquées : le dépôt est empêché, sauf dérogation nominative.
+  const periods = await findPeriodAlerts(db, actor, periodTarget(actor, project));
+  const blocking = periods.filter((p) => p.blocking);
+  if (blocking.length > 0) {
+    throw new AppError(
+      "conflit",
+      `Dépôt impossible : ${blocking
+        .map((p) => `période bloquée « ${p.period.label} » (${p.period.reason})`)
+        .join(" ; ")}. Modifiez la date ou demandez une dérogation à l'administration de l'établissement.`,
+    );
+  }
+  const derogations = periods.filter((p) => p.effect === "blocage" && p.exception);
 
   const fingerprint = circuitFingerprint(fiche, project.budget);
   const versionNo = core.currentVersion + 1;
@@ -267,10 +300,15 @@ export async function submitProject(db: Db, actor: Actor, projectId: string): Pr
     }));
   }
 
+  const pieces = await db.query<{ filename: string; label: string | null; sha256: string }>(
+    "select filename, label, sha256 from attachments where project_id = $1 order by uploaded_at",
+    [projectId],
+  );
   const snapshot: Snapshot = {
     fiche,
     budget: project.budget,
     labels: { classes: project.classNames, organizer: core.organizerName },
+    pieces: pieces.map((p) => ({ filename: p.filename, label: p.label ?? "", sha256: p.sha256 })),
     fingerprint,
     timezone: actor.school.timezone,
   };
@@ -315,6 +353,14 @@ export async function submitProject(db: Db, actor: Actor, projectId: string): Pr
           : `Version ${versionNo} déposée après correction. Les visas déjà accordés sont conservés.`,
     data: { mode: circuit.mode, regle: circuit.ruleName, etapes: planned.map((s) => s.label) },
   });
+
+  for (const d of derogations) {
+    await logEvent(db, actor, projectId, {
+      kind: "derogation",
+      versionNo,
+      message: `Dépôt pendant la période bloquée « ${d.period.label} » au titre de la dérogation accordée à ${d.exception!.memberName} par ${d.exception!.grantedByName} (${d.exception!.reason}).`,
+    });
+  }
 
   const recipients = await eligibleMembers(db, actor, project, active);
   await notify(db, actor.schoolId, recipients.map((r) => r.id), {
@@ -471,6 +517,12 @@ export async function decideStep(
         href: dossierHref(input.projectId),
         dedupeKey: `validation:${input.projectId}:v${step.versionNo}`,
       });
+      await notifyVieScolaire(
+        db,
+        actor,
+        { id: input.projectId, title: core.title, cycleIds: project.cycleIds, fiche: project.fiche, version: step.versionNo },
+        "validation",
+      );
     }
   } else if (input.decision === "complements") {
     await db.query("update projects set status = 'a_completer', updated_at = now() where id = $1", [input.projectId]);
@@ -597,6 +649,14 @@ export async function cancelProject(db: Db, actor: Actor, projectId: string, rea
     versionNo: project.core.currentVersion || null,
     message: `Action annulée. Motif : ${text}`,
   });
+  if (project.core.status === "validee") {
+    await notifyVieScolaire(
+      db,
+      actor,
+      { id: projectId, title: project.core.title, cycleIds: project.cycleIds, fiche: project.fiche, version: project.core.currentVersion },
+      "annulation",
+    );
+  }
   const team = [project.core.organizerId, ...project.fiche.coorganizerIds].filter((id) => id !== actor.memberId);
   await notify(db, actor.schoolId, team, {
     kind: "annulation",
@@ -631,6 +691,11 @@ export async function openRevision(db: Db, actor: Actor, projectId: string, reas
 }
 
 // ── Section réservée au service financier ────────────────────────────────────
+
+/** Les remarques du service financier ne sont lues ni par l'équipe du projet ni par les simples lecteurs. */
+export function seesFinanceNotes(actor: Actor, access: Access): boolean {
+  return hasRole(actor, "finance", "chef_etablissement", "direction_cycle") && !access.isTeam;
+}
 
 export type FinanceSection = {
   lines: FinanceLineInput[];
@@ -728,6 +793,8 @@ export type Dossier = {
   missing: Missing[];
   warnings: string[];
   conflicts: Conflict[];
+  /** Périodes sensibles ou bloquées qui concernent cette fiche. */
+  periods: PeriodAlert[];
   versions: VersionInfo[];
   steps: Step[];
   current: {
@@ -793,6 +860,7 @@ export async function getDossier(db: Db, actor: Actor, projectId: string): Promi
     missing: editable ? checkCompleteness(project.fiche, project.budget) : [],
     warnings: editable ? completenessWarnings(project.fiche) : [],
     conflicts: ["refusee", "annulee", "realisee"].includes(core.status) ? [] : await findConflicts(db, actor, projectId),
+    periods: ["refusee", "annulee", "realisee"].includes(core.status) ? [] : await findPeriodAlerts(db, actor, periodTarget(actor, project, access.isTeam)),
     versions: versionRows.map((v) => ({
       versionNo: v.version_no,
       submittedAt: v.submitted_at,

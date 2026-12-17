@@ -1,14 +1,19 @@
 import Link from "next/link";
+import { duplicateProjectAction } from "@/app/actions/archives";
 import { cancelAction, deleteDraftAction, realizeAction, revisionAction } from "@/app/actions/projects";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { ConflictList, MissingList } from "@/components/dossier-alerts";
+import { ConflictList, MissingList, PeriodList } from "@/components/dossier-alerts";
+import { TaskProgressBar } from "@/components/task-card";
 import { Alert, Card, DefinitionList, Field } from "@/components/ui";
 import { formatAmount } from "@/domain/budget";
 import { formatInstant, formatPeriod } from "@/domain/dates";
 import { effectiveEndDate, fieldLabel } from "@/domain/fiche";
 import { ACTION_TYPE_LABELS, BUDGET_STATUS_LABELS } from "@/domain/referentiel";
-import { hasRole } from "@/server/actor";
+import { asActor, hasRole } from "@/server/actor";
 import { loadDossier } from "@/server/dossier";
+import { aiConfig } from "@/server/env";
+import { listDocuments } from "@/server/services/documents";
+import { listProjectTasks } from "@/server/services/tasks";
 
 export default async function SynthesisPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -22,6 +27,12 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
     fiche.budgetStatus === "chiffre"
       ? budget.totals.map((t) => `${formatAmount(t.totalCents, t.currency)} (école ${formatAmount(t.schoolCents, t.currency)}, familles ${formatAmount(t.familiesCents, t.currency)})`).join("\n") || "Aucune ligne saisie"
       : BUDGET_STATUS_LABELS[fiche.budgetStatus];
+  const { tasks, documents } = await asActor(actor, async (db) => ({
+    tasks: await listProjectTasks(db, actor, id),
+    documents: await listDocuments(db, actor, id),
+  }));
+  const toReview = documents.filter((d) => d.needsReview || d.findings.some((f) => f.level === "contradiction")).length;
+  const aiEnabled = aiConfig().provider !== "aucun";
   const lastDecision = [...dossier.steps].reverse().find((s) => s.versionNo === core.currentVersion && (s.status === "complements" || s.status === "refusee"));
 
   return (
@@ -61,16 +72,35 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
             <p>{w}</p>
           </Alert>
         ))}
+        <PeriodList periods={dossier.periods} />
         <ConflictList conflicts={dossier.conflicts} />
+        {toReview > 0 ? (
+          <Alert tone="warning" title={`${toReview} document${toReview > 1 ? "s" : ""} à revérifier`}>
+            <p>
+              La fiche et {toReview > 1 ? "des documents du dossier" : "un document du dossier"} ne concordent plus.{" "}
+              <Link href={`/fiches/${id}/documents?verification=1#verification`} className="link">
+                Voir le détail de la vérification
+              </Link>
+            </p>
+          </Alert>
+        ) : null}
 
         <Card
           title="L'essentiel"
           actions={
-            access.canEdit ? (
-              <Link href={`/fiches/${id}/fiche`} className="btn-primary">
-                {core.status === "brouillon" ? "Reprendre la fiche" : "Modifier la fiche"}
-              </Link>
-            ) : null
+            <div className="flex flex-wrap gap-2">
+              <a href={`/api/fiches/${id}/export?format=docx`} className="btn-secondary" download>
+                Exporter en Word
+              </a>
+              <a href={`/api/fiches/${id}/export?format=pdf`} className="btn-secondary" download>
+                Exporter en PDF
+              </a>
+              {access.canEdit ? (
+                <Link href={`/fiches/${id}/fiche`} className="btn-primary">
+                  {core.status === "brouillon" ? "Reprendre la fiche" : "Modifier la fiche"}
+                </Link>
+              ) : null}
+            </div>
           }
         >
           <DefinitionList
@@ -87,7 +117,7 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
           />
           {fiche.objectifs ? (
             <div className="mt-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Objectifs pédagogiques</h3>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Objectifs de l&apos;action</h3>
               <p className="mt-1 whitespace-pre-line text-sm text-slate-900">{fiche.objectifs}</p>
             </div>
           ) : null}
@@ -95,6 +125,49 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
       </div>
 
       <div className="space-y-6">
+        {access.isTeam && !core.archivedAt && !["refusee", "annulee"].includes(core.status) ? (
+          <Card title="Agent du dossier">
+            <ul className="space-y-3 text-sm">
+              <li>
+                <Link href={`/fiches/${id}/documents#rediger`} className="btn-secondary w-full justify-center">
+                  Préparer un document
+                </Link>
+                <p className="hint">Circulaire, message court, note au personnel ou programme.</p>
+              </li>
+              <li>
+                <Link href={`/fiches/${id}/taches?proposer=agent#propositions`} className="btn-secondary w-full justify-center">
+                  Proposer les tâches
+                </Link>
+                <p className="hint">Des propositions à relire : rien n&apos;est attribué sans votre accord.</p>
+              </li>
+              <li>
+                <Link href={`/fiches/${id}/documents?verification=1#verification`} className="btn-secondary w-full justify-center">
+                  Vérifier le dossier
+                </Link>
+                <p className="hint">Compare la fiche et les documents : dates, horaires, classes, lieu, tarif.</p>
+              </li>
+            </ul>
+            <p className="hint mt-3">
+              {aiEnabled
+                ? "Chaque commande propose un résultat modifiable et attend votre accord. La vérification est un contrôle automatique, sans IA."
+                : "Aucun fournisseur d'IA n'est configuré sur ce serveur : les propositions sont établies sans IA, à partir des gabarits et des règles de l'application."}
+            </p>
+          </Card>
+        ) : null}
+
+        {tasks.tasks.length > 0 ? (
+          <Card
+            title="Tâches"
+            actions={
+              <Link href={`/fiches/${id}/taches`} className="link text-sm">
+                Voir la liste
+              </Link>
+            }
+          >
+            <TaskProgressBar progress={tasks.progress} />
+          </Card>
+        ) : null}
+
         {access.isTeam && core.status === "validee" ? (
           <Card title="Après la validation">
             <div className="space-y-5">
@@ -139,6 +212,21 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
               <p className="mb-2 text-sm text-slate-700">Un brouillon jamais déposé peut être supprimé par son organisateur.</p>
               <SubmitButton className="btn-danger" confirm="Supprimer définitivement ce brouillon ?">
                 Supprimer le brouillon
+              </SubmitButton>
+            </ActionForm>
+          </Card>
+        ) : null}
+
+        {hasRole(actor, "enseignant") && core.currentVersion > 0 ? (
+          <Card title="Dupliquer ce projet">
+            <ActionForm action={duplicateProjectAction}>
+              <input type="hidden" name="projectId" value={id} />
+              <p className="mb-2 text-sm text-slate-700">
+                Crée un brouillon à votre nom avec le contenu de cette fiche. Les visas, les dates, les tâches terminées, les pièces, les documents, le bilan et les médias ne
+                sont pas repris.
+              </p>
+              <SubmitButton className="btn-secondary" confirm="Créer un nouveau brouillon à partir de cette fiche ?">
+                Dupliquer ce projet
               </SubmitButton>
             </ActionForm>
           </Card>

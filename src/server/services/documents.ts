@@ -1,12 +1,18 @@
-// Documents du dossier : préparation (IA ou gabarit), rédaction, versions.
+// Documents du dossier : préparation (IA ou gabarit), rédaction, versions,
+// reformulation d'une sélection et vérification par rapport à la fiche.
 
 import type { Actor } from "../actor";
 import type { Db } from "../db";
 import { introuvable, invalide, refuse } from "../errors";
-import { generateCirculaire, type AiProvider, type GeneratedDocument } from "../ai";
+import { generateDocument, REWRITE_MODES, rewriteSelection, type AiProvider, type GeneratedDocument, type RewriteMode } from "../ai";
 import { loadVisibleProject, logEvent, type LoadedProject } from "./projects";
-import { buildCirculaireFacts, factsFingerprint, type CirculaireFacts } from "@/domain/circulaire";
+import { buildCirculaireFacts } from "@/domain/circulaire";
+import { formatDateLong } from "@/domain/dates";
+import { fieldApplies } from "@/domain/fiche";
+import { formatPerturbation } from "@/domain/fiche-lecture";
+import { defaultDocumentTitle, documentFingerprint, type DocumentFacts } from "@/domain/redaction";
 import { DOCUMENT_KINDS, DOCUMENT_KIND_LABELS, type DocumentKind } from "@/domain/referentiel";
+import { verifyDocument, type Finding, type VerificationFacts } from "@/domain/verification";
 
 export type DocumentItem = {
   id: string;
@@ -19,50 +25,143 @@ export type DocumentItem = {
   versionNo: number;
   /** Vrai si la fiche a changé depuis la rédaction : le document est « À revérifier ». */
   needsReview: boolean;
+  /** Écarts relevés entre le texte et la fiche (contrôles déterministes). */
+  findings: Finding[];
   createdByName: string;
   updatedAt: Date;
 };
 
-async function facts(db: Db, actor: Actor, project: LoadedProject): Promise<CirculaireFacts> {
-  const room = project.fiche.roomId
-    ? await db.maybeOne<{ label: string }>("select label from ref_items where id = $1", [project.fiche.roomId])
+async function facts(db: Db, actor: Actor, project: LoadedProject): Promise<DocumentFacts> {
+  const f = project.fiche;
+  const room = f.roomId
+    ? await db.maybeOne<{ label: string }>("select label from ref_items where id = $1", [f.roomId])
     : null;
-  return buildCirculaireFacts({
+  const memberIds = [...f.accompanistIds, ...f.perturbations.flatMap((p) => (p.teacherId ? [p.teacherId] : []))];
+  const classIds = f.perturbations.flatMap((p) => (p.classId ? [p.classId] : []));
+  const names: Record<string, string> = {};
+  for (const m of await db.query<{ id: string; display_name: string }>(
+    "select id, display_name from memberships where school_id = $1 and id = any($2)",
+    [actor.schoolId, memberIds],
+  )) names[m.id] = m.display_name;
+  for (const c of await db.query<{ id: string; name: string }>("select id, name from classes where school_id = $1 and id = any($2)", [
+    actor.schoolId,
+    classIds,
+  ])) names[c.id] = c.name;
+
+  const base = buildCirculaireFacts({
     schoolName: actor.school.name,
-    fiche: project.fiche,
+    fiche: f,
     budget: project.budget,
     classNames: project.classNames,
     roomLabel: room?.label ?? null,
     organizerName: project.core.organizerName,
   });
+  const accompagnateurs = [...f.accompanistIds.map((id) => names[id]).filter(Boolean)];
+  if (f.accompagnateursExternes.trim()) accompagnateurs.push(f.accompagnateursExternes.trim());
+  return {
+    ...base,
+    etapes: fieldApplies("etapes", f.actionType) ? f.etapes.trim() : null,
+    reunion:
+      fieldApplies("reunionParents", f.actionType) && f.reunionParents === "oui"
+        ? `${f.reunionDate ? `le ${formatDateLong(f.reunionDate)}` : "date à préciser"}${f.reunionSupport.trim() ? ` — ${f.reunionSupport.trim()}` : ""}`
+        : null,
+    staff: {
+      accompagnateurs,
+      intervenants: f.intervenants.trim(),
+      perturbations: f.perturbations.map((p) => formatPerturbation(p, names)),
+      coursPerturbes: f.coursPerturbes.trim(),
+      remplacements: f.remplacements.trim(),
+      materiel: f.materiel.trim(),
+      locaux: f.locaux.trim(),
+    },
+  };
+}
+
+async function verificationFacts(db: Db, actor: Actor, project: LoadedProject, data: DocumentFacts): Promise<VerificationFacts> {
+  const f = project.fiche;
+  const classes = await db.query<{ id: string; name: string }>("select id, name from classes where school_id = $1", [actor.schoolId]);
+  const disrupted = new Set(f.perturbations.flatMap((p) => (p.classId ? [p.classId] : [])));
+  const currencies = await db.query<{ code: string }>("select code from currencies where school_id = $1", [actor.schoolId]);
+  const room = f.roomId
+    ? await db.maybeOne<{ label: string }>("select label from ref_items where id = $1", [f.roomId])
+    : null;
+  return {
+    startDate: data.startDate,
+    endDate: data.endDate,
+    extraDates: fieldApplies("reunionDate", f.actionType) && f.reunionDate ? [f.reunionDate] : [],
+    startTime: data.startTime,
+    endTime: data.endTime,
+    classNames: project.classNames,
+    otherClassNames: classes.map((c) => c.name),
+    disruptedClassNames: classes.filter((c) => disrupted.has(c.id)).map((c) => c.name),
+    places: [room?.label ?? "", f.location].filter((p) => p.trim() !== ""),
+    meetingPoint: data.meetingPoint,
+    budgetStatus: f.budgetStatus,
+    budget: project.budget,
+    familyContribution: data.familyContribution,
+    currencies: currencies.map((c) => c.code),
+  };
 }
 
 /** Informations utiles affichées à côté de l'éditeur (jamais de notes internes). */
-export async function getDocumentFacts(db: Db, actor: Actor, projectId: string): Promise<CirculaireFacts> {
+export async function getDocumentFacts(db: Db, actor: Actor, projectId: string): Promise<DocumentFacts> {
   const { project } = await loadVisibleProject(db, actor, projectId);
   return facts(db, actor, project);
 }
 
+function assertKind(kind: string): asserts kind is DocumentKind {
+  if (!(DOCUMENT_KINDS as readonly string[]).includes(kind)) throw invalide("Type de document inconnu.");
+}
+
 /**
- * « Préparer une circulaire » : propose un texte modifiable. Rien n'est
+ * « Préparer un document » : propose un texte modifiable. Rien n'est
  * enregistré tant que l'utilisateur n'a pas donné son accord.
  */
-export async function prepareCirculaire(
+export async function prepareDocument(
   db: Db,
   actor: Actor,
   projectId: string,
+  kind: string,
   provider?: AiProvider | null,
-): Promise<GeneratedDocument & { title: string }> {
+): Promise<GeneratedDocument & { title: string; kind: DocumentKind }> {
+  assertKind(kind);
   const { project, access } = await loadVisibleProject(db, actor, projectId);
   if (!access.isTeam) throw refuse("Seule l'équipe du projet peut préparer un document.");
   const data = await facts(db, actor, project);
-  const generated = provider === undefined ? await generateCirculaire(data) : await generateCirculaire(data, provider);
-  return { ...generated, title: `Circulaire aux parents — ${project.core.title}` };
+  const generated = provider === undefined ? await generateDocument(kind, data) : await generateDocument(kind, data, provider);
+  return { ...generated, kind, title: defaultDocumentTitle(kind, project.core.title) };
+}
+
+export function prepareCirculaire(db: Db, actor: Actor, projectId: string, provider?: AiProvider | null) {
+  return prepareDocument(db, actor, projectId, "circulaire", provider);
+}
+
+/**
+ * Reformule une sélection du document en cours de rédaction. Seul le passage
+ * sélectionné est transmis au fournisseur ; le résultat reste une proposition.
+ */
+export async function rewriteDocumentSelection(
+  db: Db,
+  actor: Actor,
+  projectId: string,
+  selection: string,
+  mode: string,
+  provider?: AiProvider | null,
+): Promise<{ text: string; model: string }> {
+  const { access } = await loadVisibleProject(db, actor, projectId);
+  if (!access.isTeam) throw refuse("Seule l'équipe du projet peut modifier les documents.");
+  if (!(REWRITE_MODES as readonly string[]).includes(mode)) throw invalide("Mode de reformulation inconnu.");
+  const text = selection.trim();
+  if (text.length < 10) throw invalide("Sélectionnez d'abord un passage d'au moins quelques mots.");
+  if (text.length > 4000) throw invalide("Le passage sélectionné est trop long : reformulez-le par parties.");
+  const result = provider === undefined ? await rewriteSelection(text, mode as RewriteMode) : await rewriteSelection(text, mode as RewriteMode, provider);
+  if (!result) throw invalide("La reformulation nécessite un fournisseur d'IA, qui n'est pas configuré sur ce serveur.");
+  return result;
 }
 
 export async function listDocuments(db: Db, actor: Actor, projectId: string): Promise<DocumentItem[]> {
   const { project } = await loadVisibleProject(db, actor, projectId);
-  const fingerprint = factsFingerprint(await facts(db, actor, project));
+  const data = await facts(db, actor, project);
   const rows = await db.query<{
     id: string;
     kind: DocumentKind;
@@ -82,6 +181,7 @@ export async function listDocuments(db: Db, actor: Actor, projectId: string): Pr
       where d.project_id = $1 order by d.created_at`,
     [projectId],
   );
+  const verification = rows.length > 0 ? await verificationFacts(db, actor, project, data) : null;
   return rows.map((r) => ({
     id: r.id,
     kind: r.kind,
@@ -91,7 +191,8 @@ export async function listDocuments(db: Db, actor: Actor, projectId: string): Pr
     aiModel: r.ai_model,
     status: r.status,
     versionNo: r.version_no,
-    needsReview: r.source_fingerprint !== null && r.source_fingerprint !== fingerprint,
+    needsReview: r.source_fingerprint !== null && r.source_fingerprint !== documentFingerprint(r.kind, data),
+    findings: verification ? verifyDocument(r.content, verification, r.kind) : [],
     createdByName: r.created_by_name,
     updatedAt: r.updated_at,
   }));
@@ -123,19 +224,20 @@ export async function saveDocument(
 ): Promise<string> {
   const { project, access } = await loadVisibleProject(db, actor, input.projectId, { lock: true });
   if (!access.isTeam) throw refuse("Seule l'équipe du projet peut modifier les documents.");
-  if (!(DOCUMENT_KINDS as readonly string[]).includes(input.kind)) throw invalide("Type de document inconnu.");
-  const title = input.title.trim().slice(0, 200) || DOCUMENT_KIND_LABELS[input.kind as DocumentKind];
+  assertKind(input.kind);
+  const title = input.title.trim().slice(0, 200) || DOCUMENT_KIND_LABELS[input.kind];
   const content = input.content.replace(/\r\n/g, "\n").trim();
   if (content.length < 10) throw invalide("Le document est vide.");
   if (content.length > 50_000) throw invalide("Le document est trop long.");
-  const fingerprint = factsFingerprint(await facts(db, actor, project));
+  let fingerprint = documentFingerprint(input.kind, await facts(db, actor, project));
 
   if (input.documentId) {
-    const current = await db.maybeOne<{ version_no: number; content: string }>(
-      "select version_no, content from documents where school_id = $1 and project_id = $2 and id = $3 for update",
+    const current = await db.maybeOne<{ version_no: number; content: string; kind: DocumentKind }>(
+      "select version_no, content, kind from documents where school_id = $1 and project_id = $2 and id = $3 for update",
       [actor.schoolId, input.projectId, input.documentId],
     );
     if (!current) throw introuvable("Document introuvable.");
+    if (current.kind !== input.kind) fingerprint = documentFingerprint(current.kind, await facts(db, actor, project));
     const changed = current.content !== content;
     const versionNo = changed ? current.version_no + 1 : current.version_no;
     await db.query(

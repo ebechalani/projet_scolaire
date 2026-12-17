@@ -38,7 +38,7 @@ async function decide(page: Page, button: string, comment = "") {
   await expect(page.getByText(/Votre décision/)).toHaveCount(0);
 }
 
-test("scénarios 3 à 6 : fiche, budget, chevauchement, circuit à trois visas, circulaire, isolation", async ({ browser }) => {
+test("scénarios 3 à 7 : fiche, budget, chevauchement, circuit à trois visas, documents, tâches, pièces, exports, isolation", async ({ browser }) => {
   // ── L'enseignant prépare sa fiche ───────────────────────────────────────────
   const karim = await enter(browser, "Karim Haddad");
   await expect(karim.getByRole("heading", { name: "Calendrier des actions" })).toBeVisible();
@@ -50,11 +50,14 @@ test("scénarios 3 à 6 : fiche, budget, chevauchement, circuit à trois visas, 
 
   await karim.getByRole("radio", { name: /^Sortie/ }).check();
   await rubrique(karim, /Pourquoi/).click();
+  // Rubriques du formulaire papier de l'établissement, dont les objectifs visés du projet d'établissement.
+  await karim.getByLabel("Culture scientifique", { exact: true }).check();
+  await karim.getByLabel("Renforcer la culture scientifique", { exact: true }).check();
   await karim.locator("#f-objectifs").fill("Relier les expériences observées au programme de sciences de l'année.");
   await rubrique(karim, /Pour qui/).click();
   await karim.getByLabel("4e B", { exact: true }).check();
   await karim.locator("#f-headcount").fill("24");
-  await rubrique(karim, /Quoi, où et quand/).click();
+  await rubrique(karim, /Quoi \?/).click();
   await karim.locator("#f-description").fill("Visite guidée du musée suivie d'un atelier d'expériences.");
   await karim.locator("#f-startDate").fill("2027-02-09");
   await karim.locator("#f-startTime").fill("08:00");
@@ -68,7 +71,7 @@ test("scénarios 3 à 6 : fiche, budget, chevauchement, circuit à trois visas, 
   // Reprise du brouillon : l'enregistrement automatique survit à un rechargement.
   await saved(karim);
   await karim.reload();
-  await rubrique(karim, /Quoi, où et quand/).click();
+  await rubrique(karim, /Quoi \?/).click();
   await expect(karim.locator("#f-location")).toHaveValue("Musée des sciences");
 
   // Récapitulatif : le budget manque, le lien ramène à la rubrique concernée.
@@ -100,7 +103,7 @@ test("scénarios 3 à 6 : fiche, budget, chevauchement, circuit à trois visas, 
   await rubrique(karim, /Récapitulatif/).click();
   await expect(karim.getByText("La fiche est complète.")).toBeVisible();
   await expect(karim.getByText("Chevauchement possible avec une autre action")).toBeVisible();
-  await rubrique(karim, /Quoi, où et quand/).click();
+  await rubrique(karim, /Quoi \?/).click();
   await karim.locator("#f-startDate").fill("2027-02-10");
   await rubrique(karim, /Récapitulatif/).click();
   await expect(karim.getByText("Chevauchement possible avec une autre action")).toHaveCount(0);
@@ -163,7 +166,7 @@ test("scénarios 3 à 6 : fiche, budget, chevauchement, circuit à trois visas, 
   await karim.goto("/notifications");
   await expect(karim.getByText(/validée/i).first()).toBeVisible();
   await karim.goto(`${dossierUrl}/documents`);
-  await karim.getByRole("button", { name: "Préparer une circulaire" }).click();
+  await karim.getByRole("button", { name: "Préparer un document" }).click();
   await expect(karim.getByText("Généré sans IA").first()).toBeVisible();
   const content = karim.getByLabel("Texte proposé (modifiable)");
   await expect(content).toHaveValue(/10 USD par élève/);
@@ -175,12 +178,89 @@ test("scénarios 3 à 6 : fiche, budget, chevauchement, circuit à trois visas, 
   await karim.waitForURL(/\/documents\/[0-9a-f-]{36}$/);
   await expect(karim.getByRole("button", { name: "Marquer comme finalisé" })).toBeVisible();
 
+  // ── Scénario 7 : le courrier mentionne encore le 9 février ──────────────────
+  const documentUrl = karim.url();
+  const texte = karim.locator('textarea[name="content"]');
+  await texte.fill((await texte.inputValue()).replace("mercredi 10 février 2027", "mardi 9 février 2027"));
+  await karim.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await expect(karim.getByText(/version 2/).first()).toBeVisible();
+  await karim.goto(`${dossierUrl}/documents`);
+  await karim.getByRole("link", { name: "Vérifier le dossier" }).click();
+  const rapport = karim.locator("#verification");
+  await expect(rapport.getByText("Contradiction — Date")).toBeVisible();
+  // Les deux valeurs sont montrées : celle de la fiche et celle du courrier.
+  await expect(rapport).toContainText("mercredi 10 février 2027");
+  await expect(rapport).toContainText("9 février 2027");
+
+  // Une tâche proposée n'est attribuée à un collègue qu'après confirmation.
+  const sami = await enter(browser, "Sami Rahme");
+  await karim.goto(`${dossierUrl}/taches`);
+  await karim.getByRole("button", { name: "Proposer les tâches" }).click();
+  const proposition = karim.locator("li", { hasText: "Proposition — non enregistrée" }).first();
+  await expect(proposition).toBeVisible();
+  const tache = await proposition.getByLabel("Intitulé").inputValue();
+  const samiId = await proposition.locator('select[name="assigneeId"] option', { hasText: "Sami Rahme" }).getAttribute("value");
+  await proposition.locator('select[name="assigneeId"]').selectOption(samiId);
+  await sami.goto("/taches");
+  await expect(sami.getByText("Aucune tâche ne vous est confiée pour le moment.")).toBeVisible();
+  await proposition.getByRole("button", { name: "Accepter cette tâche" }).click();
+  const liste = karim.locator("section", { hasText: "Tâches du projet" }).first();
+  await expect(liste.getByText(tache)).toBeVisible();
+  await expect(liste).toContainText("Sami Rahme");
+  // Le responsable voit sa tâche (et en est prévenu) sans accéder au dossier.
+  await sami.reload();
+  await expect(sami.getByText(tache)).toBeVisible();
+  await sami.goto("/notifications");
+  await expect(sami.getByText(tache).first()).toBeVisible();
+  await sami.goto("/taches");
+  await sami.getByRole("button", { name: "Marquer comme terminée" }).click();
+  await expect(sami.getByText("Terminée").first()).toBeVisible();
+  await karim.reload();
+  await expect(karim.getByText(/1 tâche terminée sur 1/)).toBeVisible();
+
+  // Pièce jointe privée, puis exports Word et PDF de la fiche et du courrier.
+  await karim.goto(`${dossierUrl}/documents`);
+  await karim.locator('input[type="file"]').setInputFiles({
+    name: "devis.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"),
+  });
+  await karim.getByLabel("Intitulé (facultatif)").fill("Devis du transporteur");
+  await karim.getByRole("button", { name: "Joindre au dossier" }).click();
+  const piece = karim.getByRole("link", { name: "Devis du transporteur" });
+  await expect(piece).toBeVisible();
+  const api = (url: string) => url.replace("/fiches/", "/api/fiches/");
+  const prives = [
+    new URL((await piece.getAttribute("href")) ?? "", dossierUrl).toString(),
+    `${api(dossierUrl)}/export?format=docx`,
+    `${api(dossierUrl)}/export?format=pdf`,
+    `${api(documentUrl)}/export?format=docx`,
+    `${api(documentUrl)}/export?format=pdf`,
+  ];
+  for (const url of prives) {
+    const response = await karim.request.get(url);
+    expect(response.status(), `organisateur sur ${url}`).toBe(200);
+    expect(response.headers()["content-disposition"]).toMatch(/^attachment/);
+    const head = (await response.body()).subarray(0, 4).toString("latin1");
+    expect(head).toBe(url.includes("format=docx") ? "PK\u0003\u0004" : "%PDF");
+  }
+
   // ── Scénario 6 : isolation entre établissements, y compris par lien direct ──
   const sarah = await enter(browser, "Sarah Mansour");
-  for (const path of ["", "/fiche", "/budget", "/validations", "/documents", "/versions/1"]) {
+  for (const path of ["", "/fiche", "/budget", "/validations", "/documents", "/taches", "/versions/1"]) {
     const response = await sarah.goto(dossierUrl + path);
     expect(response?.status(), `école B sur ${path || "/"}`).toBe(404);
   }
+  expect((await sarah.goto(documentUrl))?.status()).toBe(404);
+  // Pièces et exports : même réponse pour une autre école, un collègue étranger au projet ou un visiteur anonyme.
+  const anonyme = await (await browser.newContext()).newPage();
+  for (const url of prives) {
+    for (const [qui, page] of [["école B", sarah], ["collègue hors projet", sami], ["anonyme", anonyme]] as const) {
+      expect((await page.request.get(url, { maxRedirects: 0 })).status(), `${qui} sur ${url}`).toBe(404);
+    }
+  }
+  await sarah.goto("/taches");
+  await expect(sarah.getByText(tache)).toHaveCount(0);
   await sarah.goto(`/fiches?vue=toutes&q=${encodeURIComponent("musée")}`);
   await expect(sarah.getByText(TITLE)).toHaveCount(0);
   await sarah.goto("/accueil?date=2027-02-10&vue=liste");
@@ -193,10 +273,93 @@ test("scénarios 3 à 6 : fiche, budget, chevauchement, circuit à trois visas, 
   await paul.waitForURL("**/espaces");
 
   // Un collègue étranger au projet voit le créneau au calendrier, pas le dossier.
-  const sami = await enter(browser, "Sami Rahme");
   await sami.goto("/accueil?date=2027-02-10&vue=liste");
   await expect(sami.getByText(TITLE)).toBeVisible();
   expect((await sami.goto(dossierUrl))?.status()).toBe(404);
+});
+
+test("deuxième lot : période bloquée, dérogation nominative tracée et suivi de la vie scolaire", async ({ browser }) => {
+  // Les examens blancs de terminale (8–12 février 2027) bloquent le dépôt pour ce niveau.
+  const lea = await enter(browser, "Léa Martin");
+  await lea.getByRole("link", { name: "Nouvelle fiche action" }).first().click();
+  await lea.getByLabel("Intitulé de l'action").fill("Conférence sur l'orientation");
+  await lea.getByRole("button", { name: "Créer le brouillon" }).click();
+  await lea.waitForURL(/\/fiches\/[0-9a-f-]{36}\/fiche/);
+  const conference = lea.url().replace(/\/fiche(\?.*)?$/, "");
+  await lea.getByRole("radio", { name: /^Intervention/ }).check();
+  await rubrique(lea, /Pourquoi/).click();
+  await lea.locator("#f-objectifs").fill("Préparer les choix d'orientation après le baccalauréat.");
+  await rubrique(lea, /Pour qui/).click();
+  await lea.getByLabel("Tle A", { exact: true }).check();
+  await lea.locator("#f-headcount").fill("20");
+  await rubrique(lea, /Quoi \?/).click();
+  await lea.locator("#f-description").fill("Conférence d'une heure avec une conseillère d'orientation.");
+  await lea.locator("#f-startDate").fill("2027-02-09");
+  await lea.locator("#f-startTime").fill("10:00");
+  await lea.locator("#f-endTime").fill("11:00");
+  await lea.locator("#f-location").fill("Amphithéâtre");
+  await rubrique(lea, /Budget/).click();
+  await lea.getByLabel("Action gratuite").check();
+  await saved(lea);
+  await rubrique(lea, /Récapitulatif/).click();
+  await expect(lea.getByText("La fiche est complète.")).toBeVisible();
+  await expect(lea.getByText(/Dépôt impossible — Période bloquée : Examens blancs de terminale/)).toBeVisible();
+  await expect(lea.getByRole("button", { name: "Déposer la fiche" })).toBeDisabled();
+
+  // La même semaine ne bloque pas une action de quatrième : la sortie de Karim a été déposée plus haut.
+  // L'administration accorde une dérogation nominative et motivée.
+  const nadine = await enter(browser, "Nadine Khoury");
+  await nadine.goto("/parametres/calendrier");
+  const periode = nadine.locator("li", { hasText: "Examens blancs de terminale" }).first();
+  await periode.getByLabel("Personne").selectOption({ label: "Léa Martin" });
+  await periode.getByLabel("Motif de la dérogation").fill("Conférencière disponible ce seul jour.");
+  await periode.getByRole("button", { name: "Accorder" }).click();
+  await expect(periode.getByText(/Conférencière disponible ce seul jour/)).toBeVisible();
+
+  // Second logo de l'en-tête des documents (réseau, partenaire) : réglé par l'administration, propre à l'école.
+  await nadine.goto("/parametres");
+  await nadine.locator("#logo-partenaire").setInputFiles({
+    name: "reseau.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"),
+  });
+  await nadine.getByRole("button", { name: "Enregistrer le second logo" }).click();
+  await expect(nadine.getByRole("img", { name: "Second logo de l'en-tête" })).toBeVisible();
+  expect((await nadine.request.get("/api/logo?emplacement=partenaire")).status()).toBe(200);
+  const sarah = await enter(browser, "Sarah Mansour");
+  expect((await sarah.request.get("/api/logo?emplacement=partenaire")).status()).toBe(404);
+  // La fiche s'exporte avec cet en-tête.
+  const exportPdf = await lea.request.get(`${conference.replace("/fiches/", "/api/fiches/")}/export?format=pdf`);
+  expect(exportPdf.status()).toBe(200);
+  expect((await exportPdf.body()).subarray(0, 4).toString("latin1")).toBe("%PDF");
+
+  await lea.reload();
+  await rubrique(lea, /Récapitulatif/).click();
+  await expect(lea.getByText("Dérogation accordée")).toBeVisible();
+  await lea.getByRole("button", { name: "Déposer la fiche" }).click();
+  await lea.waitForURL("**/validations");
+  await lea.goto(conference);
+  await expect(lea.getByText(/Dérogation/).first()).toBeVisible();
+  await expect(lea.getByText(/Conférencière disponible ce seul jour/).first()).toBeVisible();
+
+  // Vie scolaire : l'atelier validé de Léa perturbe deux cours ; rien n'est « prévu » sans saisie humaine.
+  const karim = await enter(browser, "Karim Haddad");
+  await karim.goto("/vie-scolaire");
+  await expect(karim.getByText("Cette page est réservée à la vie scolaire et à la direction.")).toBeVisible();
+  const sami = await enter(browser, "Sami Rahme");
+  await sami.goto("/vie-scolaire");
+  const cours = sami.locator("li", { hasText: "5e A" }).filter({ hasText: "Remplacement demandé" });
+  await expect(cours.getByText("À traiter")).toBeVisible();
+  await cours.getByLabel("Traitement").selectOption("remplacement_prevu");
+  await cours.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(cours.getByText(/Précisez le remplacement prévu/)).toBeVisible();
+  await cours.getByLabel(/^Précision/).fill("M. Aziz prend la 5e A en salle 12.");
+  await cours.getByRole("button", { name: "Enregistrer" }).click();
+  await expect(cours.getByText(/saisi par Sami Rahme/)).toBeVisible();
+  await expect(cours.getByLabel("Traitement")).toHaveValue("remplacement_prevu");
+  // L'organisatrice en est informée dans l'application.
+  await lea.goto("/notifications");
+  await expect(lea.getByText(/M\. Aziz prend la 5e A/).first()).toBeVisible();
 });
 
 test("scénario 2 : une règle modifiée depuis l'interface ne vaut que pour les nouveaux dépôts", async ({ browser }) => {
@@ -287,4 +450,153 @@ test("scénario 1 : inscription, refus d'accès avant approbation, puis approbat
   await tarek.goto("/parametres/circuits");
   await expect(tarek.getByText("Circuit par défaut").first()).toBeVisible();
   await expect(tarek.getByText(/Sortie à partir de/)).toHaveCount(0);
+});
+
+test("troisième lot : bilan, médiathèque privée, communication, statistiques, archives et duplication", async ({ browser }) => {
+  const ACTION = "Nettoyage du littoral et tri des déchets";
+  // Image fictive d'un pixel : aucun fichier réel n'est utilisé.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+  // ── Karim retrouve l'action réalisée dans les archives et complète son bilan ─
+  const karim = await enter(browser, "Karim Haddad");
+  await karim.getByRole("link", { name: "Archives", exact: true }).click();
+  await karim.getByLabel("Mots-clés").fill("plastiques littoral");
+  await karim.getByRole("button", { name: "Rechercher" }).click();
+  await expect(karim.getByText("1 dossier pour cette recherche")).toBeVisible();
+  await karim.getByRole("link", { name: ACTION }).click();
+  await karim.waitForURL(/\/fiches\/[0-9a-f-]{36}$/);
+  const littoral = karim.url();
+  await karim.getByRole("link", { name: "Bilan", exact: true }).click();
+  await expect(karim.getByLabel("Nombre d'élèves ayant participé")).toHaveValue("25");
+  await karim.getByLabel("Nombre d'élèves ayant participé").fill("26");
+  await karim.getByRole("button", { name: "Enregistrer le bilan" }).click();
+  await expect(karim.getByText("Bilan enregistré.")).toBeVisible();
+
+  // ── Médiathèque : dépôt privé, puis déclaration explicite des droits ─────────
+  await karim.getByRole("link", { name: "Communication", exact: true }).click();
+  await expect(karim.getByText(/privés par défaut/)).toBeVisible();
+  await karim.locator('input[type="file"][name="file"]').setInputFiles({ name: "affiche-du-releve.png", mimeType: "image/png", buffer: png });
+  await karim.getByRole("button", { name: "Déposer dans la médiathèque" }).click();
+  await expect(karim.getByText(/Média déposé\. Il est privé/)).toBeVisible();
+  const card = karim.locator("li", { has: karim.getByRole("link", { name: "affiche-du-releve.png" }) }).first();
+  await expect(card).toContainText("Privé");
+  const newMedia = (await card.locator("img").getAttribute("src"))!.split("?")[0];
+  const privateMedia = (await karim.locator("li", { has: karim.getByRole("link", { name: "groupe-sur-la-plage.png" }) }).first().locator("img").getAttribute("src"))!.split("?")[0];
+
+  await card.getByText("Droits de diffusion", { exact: true }).click();
+  await card.getByLabel("Site de l'établissement", { exact: true }).check();
+  await card.getByLabel(/Aucun élève n'est reconnaissable/).check();
+  // Sans la confirmation explicite, rien n'est autorisé.
+  await card.getByRole("button", { name: "Enregistrer les droits" }).click();
+  await expect(card.getByRole("alert")).toContainText("Cochez la confirmation");
+  await card.getByLabel(/Je confirme avoir vérifié les droits/).check();
+  await card.getByRole("button", { name: "Enregistrer les droits" }).click();
+  await expect(card).toContainText("Diffusion autorisée");
+
+  // ── Demande au service communication, avec le seul média autorisé ────────────
+  const form = karim.locator("form", { has: karim.getByRole("button", { name: "Adresser la demande au service communication" }) });
+  await form.getByLabel("Titre").fill("Affiche du relevé pour le site");
+  await form.getByLabel("Texte proposé").fill("Les 3e A présentent le relevé des déchets ramassés sur la plage.");
+  await form.getByRole("group", { name: "Canaux souhaités" }).getByLabel("Site de l'établissement", { exact: true }).check();
+  await expect(form.getByRole("checkbox", { name: /groupe-sur-la-plage\.png/ })).toBeDisabled();
+  await form.getByRole("checkbox", { name: /affiche-du-releve\.png/ }).check();
+  await form.getByRole("button", { name: "Adresser la demande au service communication" }).click();
+  await expect(karim.getByText("Demande adressée au service communication.")).toBeVisible();
+
+  // ── Le service communication : calendrier éditorial, contrôle des droits ─────
+  const jad = await enter(browser, "Jad Tabet");
+  await jad.getByRole("link", { name: /^Communication \(2\)/ }).click();
+  await expect(jad.getByRole("heading", { name: "Calendrier éditorial" })).toBeVisible();
+  await jad.getByRole("link", { name: "Affiche du relevé pour le site" }).click();
+  await expect(jad.getByText("Les 3e A présentent le relevé des déchets ramassés sur la plage.")).toBeVisible();
+  await expect(jad.getByRole("link", { name: "affiche-du-releve.png" })).toBeVisible();
+  await jad.getByLabel("Site de l'établissement", { exact: true }).check();
+  await jad.getByRole("button", { name: "Indiquer la publication" }).click();
+  await expect(jad.getByText(/Cochez le contrôle des droits/)).toBeVisible();
+  await jad.getByLabel(/J'ai contrôlé les droits de diffusion/).check();
+  await jad.getByRole("button", { name: "Indiquer la publication" }).click();
+  await expect(jad.getByText(/Publication indiquée par Jad Tabet/)).toBeVisible();
+  // Il reçoit le média autorisé, pas le média privé, ni le dossier.
+  expect((await jad.request.get(newMedia)).status()).toBe(200);
+  expect((await jad.request.get(privateMedia)).status()).toBe(404);
+  expect((await jad.request.get(littoral, { maxRedirects: 0 })).status()).toBe(404);
+  expect((await jad.request.get(`${littoral}/communication`, { maxRedirects: 0 })).status()).toBe(404);
+  await jad.getByRole("link", { name: "Médiathèque", exact: true }).click();
+  await expect(jad.getByRole("link", { name: "affiche-du-releve.png" })).toBeVisible();
+  await expect(jad.getByText("groupe-sur-la-plage.png")).toHaveCount(0);
+
+  // ── Statistiques : l'action à deux enseignants compte une fois ───────────────
+  await karim.getByRole("link", { name: "Statistiques", exact: true }).click();
+  await expect(karim.getByRole("heading", { name: "Statistiques" })).toBeVisible();
+  // Filtre sur l'ODD 14, propre à cette action : le contrôle ne dépend pas des autres fiches de Karim.
+  await karim.getByText(/^Filtres/).click();
+  await karim.getByLabel("ODD").selectOption("14");
+  await karim.getByRole("button", { name: "Appliquer les filtres" }).click();
+  await karim.waitForURL(/odd=14/);
+  const totals = karim.getByRole("region", { name: "Totaux" }).locator("> div");
+  await expect(totals.nth(0)).toContainText("Actions proposées");
+  await expect(totals.nth(0).locator("p").nth(1)).toHaveText("1");
+  await expect(totals.nth(2)).toContainText("Actions réalisées");
+  await expect(totals.nth(2).locator("p").nth(1)).toHaveText("1");
+  // Chaque enseignant a sa ligne, le total général reste à une action.
+  await expect(karim.getByRole("row", { name: "Karim Haddad 1 1 1", exact: true })).toBeVisible();
+  await expect(karim.getByRole("row", { name: "Léa Martin 1 1 1", exact: true })).toBeVisible();
+  const csvUrl = (await karim.getByRole("link", { name: /Exporter le détail/ }).getAttribute("href"))!;
+  const csv = await karim.request.get(csvUrl);
+  expect(csv.status()).toBe(200);
+  expect(csv.headers()["content-type"]).toContain("text/csv");
+  const csvText = (await csv.body()).toString("utf8");
+  expect(csvText.split("\r\n").filter((line) => line.includes(ACTION))).toHaveLength(1);
+  const reportHref = (await karim.getByRole("link", { name: /^Bilan annuel/ }).getAttribute("href"))!;
+  await karim.goto(reportHref);
+  await expect(karim.getByRole("heading", { name: /Bilan annuel des actions/ })).toBeVisible();
+  await expect(karim.getByText(/à la charge de l'établissement/)).toBeVisible();
+  const yearA = new URL(reportHref, "http://localhost").searchParams.get("annee")!;
+  for (const format of ["docx", "pdf"]) {
+    expect((await karim.request.get(`/api/statistiques/bilan-annuel?annee=${yearA}&format=${format}`)).status()).toBe(200);
+  }
+
+  // ── Isolation : l'école B ne retrouve rien, même par lien direct ─────────────
+  const sarah = await enter(browser, "Sarah Mansour");
+  const csvB = (await (await sarah.request.get("/api/statistiques/export")).body()).toString("utf8");
+  expect(csvB).not.toContain("littoral");
+  expect(csvB).not.toContain("Karim Haddad");
+  for (const url of [newMedia, privateMedia, `${newMedia}?apercu=1`, `/api/statistiques/bilan-annuel?annee=${yearA}&format=pdf`, littoral, `${littoral}/bilan`, `${littoral}/communication`]) {
+    expect((await sarah.request.get(url, { maxRedirects: 0 })).status(), `Sarah Mansour sur ${url}`).toBe(404);
+  }
+  await sarah.goto("/archives?q=littoral");
+  await expect(sarah.getByText(/Aucun dossier clos ou archivé ne correspond/)).toBeVisible();
+  await sarah.goto(`/statistiques?annee=${yearA}`);
+  await expect(sarah.getByText(/Aucune fiche déposée/)).toBeVisible();
+
+  // ── Duplication : un brouillon sans dates ni visas ───────────────────────────
+  await karim.goto("/archives?q=littoral");
+  karim.once("dialog", (dialog) => dialog.accept());
+  await karim.getByRole("button", { name: "Dupliquer" }).click();
+  await karim.waitForURL(/\/fiches\/[0-9a-f-]{36}\/fiche/);
+  expect(karim.url()).not.toContain(littoral.split("/").pop()!);
+  await expect(karim.locator("#f-title")).toHaveValue(`${ACTION} (copie)`);
+  await rubrique(karim, /Quoi \?/).click();
+  await expect(karim.locator("#f-startDate")).toHaveValue("");
+  await expect(karim.locator("#f-location")).toHaveValue("Plage publique");
+  await karim.goto(karim.url().replace(/\/fiche$/, "/validations"));
+  await expect(karim.getByText("Visa accordé")).toHaveCount(0);
+
+  // ── Archivage par année : réservé à l'administratrice, dossier en lecture seule ─
+  const nadine = await enter(browser, "Nadine Khoury");
+  await nadine.goto("/parametres/annees");
+  nadine.once("dialog", (dialog) => dialog.accept());
+  await nadine.getByRole("button", { name: "Archiver les dossiers clos" }).first().click();
+  // La ligne de l'année se met à jour : plus rien à archiver, et l'opération reste réversible.
+  await expect(nadine.getByText(/0 clos à archiver · 1 archivé/)).toBeVisible();
+  await expect(nadine.getByRole("button", { name: "Désarchiver" })).toBeVisible();
+  await karim.goto("/fiches?vue=toutes");
+  await expect(karim.getByRole("link", { name: ACTION, exact: true })).toHaveCount(0);
+  await karim.goto(littoral);
+  await expect(karim.getByText("Dossier archivé")).toBeVisible();
+  await karim.goto(`${littoral}/bilan`);
+  await expect(karim.getByRole("button", { name: "Enregistrer le bilan" })).toHaveCount(0);
+  await expect(karim.getByText("26 (prévu : 27)")).toBeVisible();
+  await karim.goto("/archives?q=littoral");
+  await expect(karim.getByText("Archivé", { exact: true })).toBeVisible();
 });

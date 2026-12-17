@@ -4,17 +4,28 @@ Application web multi-établissements de gestion des projets scolaires. Une **fi
 action** saisie une seule fois alimente le calendrier, les validations, le budget
 et les courriers. Chaque établissement dispose d'un espace strictement séparé.
 
-Ce dépôt contient le **premier lot** : inscription et approbation des écoles,
-connexion Microsoft 365, rôles et isolation, calendrier, fiche action, budget
-simple, circuits de validation configurables, notifications internes et commande
-« Préparer une circulaire ». La suite figure dans la [feuille de route](#feuille-de-route).
+Ce dépôt contient les **trois lots** du cahier des charges.
+
+- **Premier lot** : inscription et approbation des écoles, connexion
+  Microsoft 365, rôles et isolation, calendrier, fiche action, budget simple,
+  circuits de validation configurables, notifications internes.
+- **Deuxième lot** : agent du dossier (« Préparer un document », « Proposer les
+  tâches », « Vérifier le dossier »), export Word et PDF, tâches collaboratives,
+  pièces jointes privées, périodes sensibles ou bloquées, vie scolaire,
+  notifications par e-mail.
+- **Troisième lot** : bilan après l'action, médiathèque privée et demandes au
+  service communication, statistiques détaillées avec export CSV et bilan
+  annuel, recherche dans les archives, archivage par année et duplication d'un
+  projet.
+
+Ce qui reste à faire figure dans la [feuille de route](#feuille-de-route).
 
 ## Sommaire
 
 - [Démarrage rapide](#démarrage-rapide)
 - [Reproduire la démonstration](#reproduire-la-démonstration)
 - [Tests et vérifications](#tests-et-vérifications)
-- [État du premier lot](#état-du-premier-lot)
+- [État des trois lots](#état-des-trois-lots)
 - [Configuration](#configuration)
 - [Architecture](#architecture)
 - [Réglages retenus par défaut](#réglages-retenus-par-défaut-tous-réversibles)
@@ -97,9 +108,24 @@ un bandeau jaune rappelle en permanence qu'il ne s'agit pas de données réelles
 | A | Georges Nassar | Service financier |
 | A | Hala Farah | Cheffe d'établissement |
 | A | Sami Rahme | Vie scolaire |
+| A | Jad Tabet | Service communication |
 | A | Paul Visiteur | Même organisation Microsoft, **aucune autorisation** |
 | B — Collège Les Oliviers | Omar Fayad, Sarah Mansour, Yara Karam | Administrateur et chef d'établissement, enseignante, direction |
 | Nouvel établissement | Tarek Salameh | Demandeur (École du Littoral, en attente) |
+
+Si votre base locale date d'un lot précédent, réinstallez le jeu de démonstration
+pour obtenir les données des deuxième et troisième lots (périodes, modèles de
+tâches, atelier de Léa Martin, action réalisée « Nettoyage du littoral » avec
+son bilan, ses deux images fictives et sa demande de communication) — **cela
+efface la base locale** :
+
+```bash
+npm run db:reset
+```
+
+```bash
+npm run db:seed
+```
 
 Parcours conseillé (ouvrez une fenêtre de navigation privée par personne) :
 
@@ -120,12 +146,65 @@ Parcours conseillé (ouvrez une fenêtre de navigation privée par personne) :
 5. **Rima Saad** ouvre le dossier (statut « En cours d'examen »), demande un
    complément motivé. **Karim** corrige et redépose. **Rima**, **Georges Nassar**
    puis **Hala Farah** valident. Karim ne voit jamais de bouton de décision.
-6. **Karim** : onglet *Documents → Préparer une circulaire*. Sans clé d'IA, le
-   texte porte la mention « Généré sans IA » ; il annonce 10 USD par élève et ne
-   reprend ni notes internes ni part de l'établissement.
+6. **Karim** : onglet *Documents → Préparer un document* (circulaire aux
+   parents, choix par défaut). Sans clé d'IA, le texte porte la mention « Généré
+   sans IA » ; il annonce 10 USD par élève et ne reprend ni notes internes ni
+   part de l'établissement. Intégrez-le au dossier.
 7. **Sarah Mansour** (école B) : le lien direct du dossier répond « page
    introuvable » ; la fiche n'apparaît ni dans ses listes ni dans son calendrier.
    **Paul Visiteur** ne voit aucun dossier.
+
+8. **Karim**, dans la circulaire enregistrée : remplacez « mercredi 10 février »
+   par « mardi 9 février », enregistrez, puis *Documents → Vérifier le dossier*.
+   Le rapport signale une contradiction de date en montrant les deux valeurs.
+   Les boutons *Word* et *PDF* exportent le courrier avec l'en-tête de l'école
+   et la mention « Projet » tant qu'il n'est pas finalisé.
+9. **Karim** : onglet *Tâches → Proposer les tâches*. Chaque proposition se
+   modifie, s'écarte ou s'accepte ; choisissez **Sami Rahme** comme responsable
+   et acceptez. Avant l'acceptation, rien n'apparaît chez Sami ; après, la tâche
+   figure dans son menu *Mes tâches* et dans ses notifications, sans qu'il
+   puisse ouvrir le dossier.
+10. **Karim** : *Documents → Pièces jointes*, joignez un fichier (4 Mo au plus).
+    Son lien, comme les exports, répond « introuvable » pour toute personne non
+    autorisée.
+11. **Léa Martin** : nouvelle fiche, intervention pour la **Tle A** le 9 février
+    2027. Le récapitulatif indique « Dépôt impossible — Période bloquée : Examens
+    blancs de terminale ». La sortie de quatrième de Karim, la même semaine, n'a
+    pas été bloquée. **Nadine Khoury** : *Paramètres → Périodes du calendrier →
+    Dérogations nominatives → Accorder* à Léa, avec un motif. Léa peut alors
+    déposer ; la dérogation figure dans l'historique du dossier.
+12. **Sami Rahme** : menu *Vie scolaire*. L'« Atelier théâtre-forum » validé de
+    Léa signale deux cours perturbés. « Remplacement prévu » exige une précision
+    saisie par la vie scolaire ; Léa en est informée.
+13. **Nadine Khoury** : *Paramètres → E-mails*. Sans service d'envoi configuré,
+    la page l'indique et les notifications restent dans l'application.
+
+14. **Karim** : menu *Archives*, mots-clés « plastiques littoral ». L'action
+    réalisée « Nettoyage du littoral et tri des déchets » (portée avec Léa
+    Martin) est retrouvée : le mot « plastiques » ne figure que dans son bilan.
+    Ouvrez-la, onglet *Bilan* : participation, indicateur, observations, pistes
+    d'amélioration, et l'emplacement du compte rendu de formation.
+15. **Karim**, onglet *Communication* du dossier : deux images fictives, l'une
+    « Diffusion autorisée », l'autre « Privé ». Déposez une image : elle est
+    privée. *Droits de diffusion* exige les canaux, le fondement et une
+    confirmation explicite. Dans « Nouvelle demande », un média privé ne peut
+    pas être coché.
+16. **Jad Tabet** (service communication) : menu *Communication*, le calendrier
+    éditorial classe les demandes par échéance et par état. Ouvrez la demande :
+    il voit le texte et le seul média autorisé, pas le dossier (l'adresse du
+    dossier lui répond « introuvable »). « Indiquer la publication » est refusé
+    tant que la case de contrôle des droits n'est pas cochée.
+17. **Karim** ou **Hala Farah** : menu *Statistiques*. L'action portée par Karim
+    et Léa compte **une fois** dans le total et apparaît sur la ligne de chacun
+    dans « Par enseignant ». Essayez les filtres, « Exporter le détail (CSV
+    pour Excel) » et « Bilan annuel » (texte rédigé à partir des chiffres,
+    exportable en Word et PDF).
+18. **Karim** : *Archives → Dupliquer*. Le brouillon « (copie) » reprend le
+    contenu, sans dates, visas, tâches terminées, pièces, bilan ni médias.
+19. **Nadine Khoury** : *Paramètres → Années scolaires → Archivage par année →
+    Archiver les dossiers clos*. Chez Karim, le dossier quitte *Fiches action*,
+    reste dans *Archives* avec la mention « Archivé » et n'est plus modifiable.
+    « Désarchiver » annule l'opération.
 
 Ces étapes sont rejouées automatiquement par `npm run test:e2e`.
 
@@ -154,13 +233,17 @@ les bases utilisées (`…_test`, `…_e2e`) sont distinctes de la base de trava
 | Budget (centimes, devise par devise, part par élève), choix du circuit, bornes juste sous le seuil et au seuil, ambiguïtés, complétude, dates | `tests/unit` |
 | Scénarios 1 à 6 du cahier des charges à travers les services et la base réelle (isolation RLS comprise) | `tests/integration/scenarios.test.ts` |
 | Connexion OpenID Connect : PKCE, `state`, nonce, signature, émetteur multi-organisation, refus des comptes personnels | `tests/integration/microsoft-oidc.test.ts` |
-| Scénarios 1 à 6 dans le navigateur : inscription, circuits, fiche, chevauchement, trois visas, circulaire, liens directs entre écoles | `tests/e2e/parcours.spec.ts` |
+| Deuxième lot à travers les services et la base réelle : scénario 7 (courrier resté au 9 février, document « À revérifier », tâche attribuée seulement après confirmation), données transmises à l'IA, tâches, périodes et dérogations, pièces jointes, exports, vie scolaire, e-mails (transport factice), isolation RLS des sept nouvelles tables | `tests/integration/lot2.test.ts` |
+| Lecture des dates, heures et montants d'un texte, transitions des tâches, périodes, rendu Word et PDF, construction des e-mails | `tests/unit/lot2.test.ts` |
+| Troisième lot à travers les services et la base réelle : fin du scénario 7 (action réalisée à deux coorganisateurs comptée une fois), bilan, médias privés et droits de diffusion, cycle « À préparer / Prêt / Publié », filtres, export CSV, bilan annuel, recherche, archivage, duplication ; isolation entre écoles des médias, demandes, statistiques, exports et archives | `tests/integration/lot3.test.ts` |
+| Calcul des statistiques (comptage unique, coûts par devise, délais), CSV et protection contre les formules, rédaction du bilan annuel, contrôle des droits, recherche sans accents, retrait des métadonnées JPEG et PNG | `tests/unit/lot3.test.ts` |
+| Scénarios 1 à 7 dans le navigateur : inscription, circuits, fiche, chevauchement, trois visas, documents, vérification, tâches, pièces, exports, liens directs entre écoles, période bloquée et dérogation, vie scolaire ; troisième lot : bilan, dépôt d'un média et droits, demande publiée par le service communication, statistiques, CSV, bilan annuel, duplication, archivage, liens directs refusés à l'école B | `tests/e2e/parcours.spec.ts` |
 
-Le scénario 7 du cahier des charges concerne les lots suivants. Sa première
-partie est déjà en place : un document dont la fiche a changé (date, lieu, public,
-transport, contribution) est marqué « À revérifier ».
+Dernière exécution : 148 tests unitaires et d'intégration et 5 parcours de
+navigateur réussis, typage, analyse statique et compilation de production sans
+erreur.
 
-## État du premier lot
+## État des trois lots
 
 **Fonctionne et vérifié par des tests automatisés**
 
@@ -188,9 +271,97 @@ transport, contribution) est marqué « À revérifier ».
   relance, révision d'une fiche validée, réalisation, annulation.
 - Interdiction de valider sa propre demande, y compris avec plusieurs rôles.
 - Notifications internes.
-- « Préparer une circulaire » : proposition modifiable, intégrée au dossier
-  uniquement après accord ; mention « [à compléter] » pour toute information
-  absente ; aperçu avant impression avec en-tête de l'établissement.
+
+Deuxième lot :
+
+- **« Préparer un document »** : circulaire aux parents, message court aux
+  familles, note au personnel ou programme ; rédaction à la main, copier-coller
+  et correction ; informations utiles affichées à côté de l'éditeur ; « [à
+  compléter] » pour toute information absente ; rien n'est ajouté au dossier
+  sans accord ; versions enregistrées. Les documents pour les familles ne
+  reprennent ni notes internes, ni visas, ni détail du budget ; les cours
+  perturbés ne figurent que dans la note au personnel.
+- **« Proposer les tâches »** : propositions selon le type d'action et la fiche
+  (par exemple réserver la salle, préparer le support et vérifier le programme
+  pour un voyage avec réunion des parents), ou reprises des modèles de
+  l'établissement. Chaque proposition se modifie, s'écarte ou s'accepte ; aucun
+  collègue n'est prévenu avant l'acceptation.
+- **« Vérifier le dossier »** : contrôle déterministe, sans IA, des dates,
+  horaires, classes, lieu, rendez-vous et tarif de chaque document par rapport
+  à la fiche, avec les deux valeurs côte à côte. Un document dont la fiche a
+  changé est marqué « À revérifier » sans que son texte soit modifié.
+- **Fiche action conforme au formulaire papier de l'établissement** : mêmes
+  rubriques et mêmes intitulés (« Pourquoi ? », « Axe relatif du PE »,
+  « Objectifs visés du PE », « Objectifs de l'action », « Parcours et ODD
+  visés », « Pour qui ? », « Quoi ? Comment ? Où ? Quand ? », « Matériels »,
+  « Besoins en informatique », « Moyens financiers nécessaires », « Critères
+  d'évaluation »). Les objectifs du projet d'établissement sont une liste
+  paramétrable, comme les axes (*Paramètres → Listes de référence*). L'export
+  Word et PDF de la fiche reprend la mise en page du formulaire : tableau des
+  rubriques, « Partie réservée au service financier » (recettes, dépenses,
+  remarques), une case par visa du circuit (« Validé », « Refusé »,
+  « Signature », « Date ») et « Si refus, raison(s) de la décision ». Les
+  rubriques propres à l'application (transport, cours perturbés, etc.)
+  s'ajoutent dans le groupe correspondant lorsqu'elles sont renseignées.
+- **Exports** Word (.docx, modifiable) et PDF de la fiche et de chaque document,
+  avec l'en-tête et le logo de l'établissement ; mention « Projet » sur tout
+  document non finalisé ; impression.
+- **Tâches** : responsable, échéance, validateur facultatif (jamais le
+  responsable lui-même), commentaires, états « À faire », « En cours », « À
+  vérifier », « Terminée » ; progression et retards ; vue personnelle « Mes
+  tâches » toutes actions confondues ; modèles par établissement, à relire avant
+  affectation.
+- **Pièces jointes privées** : téléchargement réservé aux personnes autorisées
+  à ouvrir le dossier, contrôle du type réel du fichier, jamais transmises à l'IA.
+- **Périodes sensibles ou bloquées** : pour toute l'école, certains niveaux ou
+  certains types d'action, avec motif. Une période sensible alerte ; une période
+  bloquée empêche le dépôt, sauf dérogation nominative accordée par
+  l'administration, journalisée et rappelée dans l'historique du dossier.
+- **Vie scolaire** : cours perturbés saisis dans la fiche (créneau, classe,
+  enseignant, besoin de remplacement) ; la vie scolaire des cycles concernés est
+  prévenue à la validation ; seul un membre de la vie scolaire peut indiquer
+  « remplacement prévu », avec une précision obligatoire.
+- **E-mails** : file d'envoi par établissement, activable par l'administration,
+  préférence personnelle de chaque membre, sans doublon, trois tentatives au
+  plus, échecs affichés et relançables ; le message reprend la notification
+  et renvoie vers le dossier sécurisé, sans pièce jointe.
+
+**Troisième lot — fonctionne et vérifié par des tests automatisés**
+
+- **Bilan** (onglet du dossier) : court et facultatif — participation,
+  indicateur mesurable, observations, pistes d'amélioration. Il s'ouvre quand
+  l'équipe a confirmé la réalisation ; la clôture ne l'exige pas. Un compte
+  rendu de formation peut y être joint.
+- **Médiathèque privée** : photos (JPEG, PNG) et supports (PDF, Word,
+  PowerPoint) déposés dans le dossier, visibles de la seule équipe du projet.
+  Les métadonnées des images (lieu, appareil, auteur) sont retirées à
+  l'enregistrement. Les droits de diffusion se déclarent média par média :
+  canaux, fondement, confirmation explicite, auteur et date tracés. Les retirer
+  rend le média de nouveau privé et prévient le service communication s'il
+  avait été publié.
+- **Communication** : depuis le dossier validé, l'équipe adresse une demande
+  (texte, canaux, échéance, médias autorisés uniquement). Le service
+  communication a son calendrier éditorial, les états « À préparer », « Prêt »,
+  « Publié » et les besoins exprimés dans les fiches validées. La publication
+  exige une case de contrôle des droits **et** un contrôle par le serveur :
+  canaux demandés par l'équipe, médias autorisés pour chacun de ces canaux.
+  L'application ne publie rien elle-même : le service consigne la publication
+  qu'il a faite.
+- **Statistiques** : filtres par année, période, type, statut, cycle, niveau,
+  classe, enseignant, discipline, axe, parcours, ODD et formation ; actions
+  proposées, validées, réalisées ; coûts école et familles devise par devise ;
+  durée entre dépôt et décision ; une action à plusieurs enseignants compte une
+  fois. Détail des fiches, export CSV pour Excel, bilan annuel rédigé sans IA à
+  partir des seuls chiffres calculés (Word et PDF).
+- **Archives** : recherche par année, mots-clés (sans accents ni majuscules) et
+  filtres dans les dossiers clos ou archivés. Versions, documents et décisions
+  restent consultables. Archivage par année par l'administrateur local,
+  réversible et journalisé ; un dossier archivé n'est plus modifiable.
+- **Duplication** : nouveau brouillon sans visas, dates, tâches terminées,
+  pièces, documents, bilan, suivi financier ni médias.
+- **Isolation** : médias, demandes, statistiques, exports, bilan annuel et
+  recherche ne renvoient rien d'un autre établissement, y compris par lien
+  direct ; politiques RLS sur les quatre nouvelles tables.
 
 **Développé, mais vérifié uniquement contre une simulation**
 
@@ -198,9 +369,18 @@ transport, contribution) est marqué « À revérifier ».
   bibliothèque `oauth4webapi`). Elle est testée contre un émetteur simulé en
   local. Elle n'a **jamais été exercée contre Microsoft** : il faut pour cela
   l'enregistrement décrit dans [`docs/microsoft-entra.md`](docs/microsoft-entra.md).
-- **Connecteur API Claude** : écrit avec le SDK officiel et couvert par le
+- **Connecteur API Claude** (rédaction des documents, propositions de tâches,
+  reformulation d'une sélection) : écrit avec le SDK officiel et couvert par le
   typage, mais **jamais appelé** (aucune clé n'était disponible, et les tests
-  interdisent tout envoi externe). Le repli « Généré sans IA », lui, est vérifié.
+  interdisent tout envoi externe). Ce qui est vérifié : les données réduites
+  remises au connecteur, le traitement de ses réponses avec un fournisseur
+  factice, et le repli « Généré sans IA ». Sans clé, la reformulation d'une
+  sélection n'est pas proposée.
+- **Envoi d'e-mails par SMTP** : écrit avec `nodemailer`, vérifié avec un
+  transport factice (file d'envoi, doublons, échecs, nouvelles tentatives).
+  **Aucun message n'a été envoyé à un vrai serveur.**
+- **Tâche planifiée** `POST /api/cron` : vérifiée par la compilation, jamais
+  appelée par un planificateur réel.
 - `docker-compose.yml` et `db/init/00_roles.sql` : fournis mais non exécutés dans
   l'environnement de développement (PostgreSQL y était installé directement).
 - Hébergement Vercel / Supabase : l'application est conçue pour y être compatible,
@@ -208,6 +388,8 @@ transport, contribution) est marqué « À revérifier ».
 
 **Simulé, uniquement en test local**
 
+- `EMAIL_PROVIDER=console` : le message est écrit dans le journal du serveur au
+  lieu d'être envoyé. Ce mode est refusé en production.
 - Les identités fictives de la page d'accueil. Elles n'existent que si
   `AUTH_DEV_LOGIN=true` **et** que l'application ne tourne pas en production
   (`NODE_ENV=production` les désactive quoi qu'il arrive, et un avertissement
@@ -222,6 +404,12 @@ transport, contribution) est marqué « À revérifier ».
 2. Désigner le premier super-administrateur dans `PLATFORM_ADMINS`.
 3. Choisir l'hébergement et la base de données, puis y renseigner les variables.
 4. Facultatif : une clé `ANTHROPIC_API_KEY` et `AI_PROVIDER=claude` pour l'agent IA.
+5. Facultatif : un service d'envoi d'e-mails (`EMAIL_PROVIDER=smtp`, `SMTP_*`,
+   `EMAIL_FROM`), puis l'activation dans *Paramètres → E-mails* de chaque
+   établissement.
+6. Facultatif : un planificateur qui appelle `POST /api/cron` une fois par jour
+   avec `CRON_SECRET`. Sans lui, le contrôle des retards et les envois se font
+   au fil de l'utilisation de l'application.
 
 Rien n'a été publié et aucun abonnement n'a été créé.
 
@@ -239,6 +427,8 @@ secret dans le dépôt ; `.env.local` est ignoré par git).
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_AUTHORITY` | Connexion Microsoft 365 |
 | `PLATFORM_ADMINS` | Super-administrateurs, sous la forme `organisation:personne` |
 | `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `AI_MODEL` | Agent IA (facultatif) |
+| `EMAIL_PROVIDER`, `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | E-mails de notification (facultatif) |
+| `CRON_SECRET` | Jeton de la tâche planifiée `/api/cron` (facultatif, 16 caractères au moins) |
 | `AUTH_DEV_LOGIN` | Identités fictives, test local uniquement |
 
 Le premier super-administrateur est désigné par configuration, jamais par le
@@ -259,15 +449,29 @@ dossiers** : la base elle-même le lui refuse.
 - **Aucun cache partagé** : les pages dépendent de la session ; « Cache
   Components » est volontairement désactivé et les réponses sont `no-store`.
 - **IA** : interface de fournisseur (`src/server/ai`), premier connecteur Claude,
-  gabarit local de secours. Seules les informations destinées aux familles sont
-  transmises : jamais de liste d'élèves, de notes internes, de visas ni de détail
-  du budget. Le contenu de la fiche est traité comme des données, pas comme des
-  instructions.
+  gabarits et règles locales de secours. Les données sont réduites **avant**
+  tout appel (`src/server/ai/payload.ts`) : jamais de liste d'élèves, de pièces
+  jointes, de notes internes, de visas ni de détail du budget. Le contenu de la
+  fiche est traité comme des données, pas comme des instructions. Les échéances
+  des tâches proposées sont calculées par l'application, pas par le modèle.
+- **Exports** : un modèle de document commun (`src/domain/export.ts`) rendu en
+  Word (`docx`) et en PDF (`pdfkit`), servi par des routes authentifiées.
+- **Statistiques et archives** : une seule requête, bornée par la même règle
+  de visibilité que l'ouverture d'un dossier ; les calculs sont des fonctions
+  pures (`src/domain/statistiques.ts`). Le bilan annuel n'appelle aucune IA.
+- **Médias** : stockés dans PostgreSQL derrière les politiques d'isolation,
+  nettoyés de leurs métadonnées (`src/server/media-clean.ts`), servis par une
+  route authentifiée qui répond « introuvable » sans droit.
+- **E-mails** : la table des notifications sert de file d'envoi ; l'envoi a lieu
+  après la réponse à l'utilisateur, ou par la tâche planifiée.
 
 ```
-db/migrations/      schéma, circuits, politiques d'isolation
-src/domain/         règles pures (budget, circuit, fiche, dates, circulaire)
-src/server/         base, authentification, services métier, IA, jeu fictif
+db/migrations/      schéma, circuits, politiques d'isolation, tables des lots 2 et 3
+src/domain/         règles pures (budget, circuit, fiche, dates, rédaction,
+                    vérification, tâches, périodes, export, statistiques,
+                    CSV, communication, recherche)
+src/server/         base, authentification, services métier, IA, exports,
+                    e-mails, jeu fictif
 src/app/            pages et actions serveur
 src/components/     composants d'interface
 tests/              unitaires, intégration (base réelle), navigateur
@@ -289,12 +493,34 @@ migration lourde.
 | Examen explicite | Passe par le circuit par défaut, avec commentaire obligatoire |
 | Nouvelle soumission | Sans changement de type, dates, public ou coût : retour direct au demandeur, visas antérieurs conservés. Sinon, circuit recalculé |
 | Relance | Possible après 3 jours (modifiable par établissement) |
-| « Période chargée » | Repère indicatif à partir de 3 actions le même jour |
+| « Journée chargée » | Repère indicatif à partir de 3 actions le même jour |
 | Session | 12 heures ; jeton opaque, seule son empreinte est stockée |
-| Logo | Stocké en base, 300 Ko au plus, servi aux seuls membres connectés |
+| Logos | Stockés en base, 300 Ko au plus chacun, type réel du fichier contrôlé, servis aux seuls membres connectés de l'établissement |
 | Devises | Totaux devise par devise, aucune conversion |
 | Fuseau | `Asia/Beirut` par défaut, modifiable par établissement |
 | Modèle d'IA | `claude-opus-5-5`, modifiable avec `AI_MODEL` |
+| Pièces jointes | Stockées dans PostgreSQL, derrière les mêmes politiques d'isolation ; 4 Mo par fichier, 25 par dossier ; pdf, docx, xlsx, pptx, odt, ods, png, jpg, txt, csv. Retrait possible tant que la fiche est modifiable. Un stockage objet privé pourra les remplacer sans changer l'interface |
+| Tâches | Gérées par l'équipe du projet ; le responsable et le validateur changent l'état ; le responsable voit sa tâche sans accéder au dossier |
+| Période bloquée | La dérogation est accordée par l'administrateur local, à une personne, pour une période. Une période limitée à des niveaux n'est qu'une alerte tant que la fiche ne désigne aucune classe |
+| Vie scolaire | Consultation par la vie scolaire, la direction et l'administration ; saisie par la vie scolaire seule |
+| Vérification du dossier | Entièrement déterministe ; porte sur les documents rédigés dans l'application, pas sur le contenu des pièces jointes |
+| Fiche exportée | Document interne, présenté comme le formulaire papier : elle comprend les notes internes, pour les seules personnes qui peuvent déjà ouvrir le dossier. Les remarques du service financier n'y figurent que pour la finance, la direction et le chef d'établissement |
+| Cases de visa de la fiche exportée | Une case par étape du circuit de la version en cours. Une case n'est cochée et « signée » que si la décision a été prise dans l'application : la signature est la mention du visa électronique (nom et date), pas une signature manuscrite. Les cases en attente restent vides et peuvent être signées à la main |
+| Partie financière de la fiche exportée | Recettes et dépenses du service financier dès qu'il a saisi sa section ; sinon, déduites des besoins de l'organisateur, avec une mention qui le précise |
+| En-tête des documents | Logo de l'établissement à gauche et, s'il est fourni, second logo à droite (réseau, partenaire, homologation), réglé dans *Paramètres → Établissement*. Un seul fichier par emplacement : plusieurs logos côte à côte se réunissent dans une même image. PNG ou JPEG pour les exports Word et PDF (une image WebP ne s'affiche qu'à l'écran) |
+| Périmètre des statistiques | Calculées sur les fiches que la personne peut ouvrir, déposées au moins une fois ; les brouillons ne comptent pas. Un enseignant voit donc ses propres chiffres, la cheffe d'établissement ceux de toute l'école. Le périmètre est rappelé à l'écran et dans le bilan annuel |
+| « Validées » et coûts | « Validées » comprend les actions réalisées. Les coûts sont ceux du budget prévisionnel de l'organisateur ; les fiches refusées ou annulées n'y pèsent pas ; les dépenses réalisées saisies par la finance sont données à part |
+| Délai de décision | Du premier dépôt au dernier visa ou au refus ; les allers-retours pour compléments sont inclus |
+| Bilan annuel | Rédigé par l'application à partir des chiffres calculés, sans IA ; le document exporté est modifiable |
+| Bilan d'une action | Renseigné par l'équipe du projet une fois la réalisation confirmée ; lisible par qui peut ouvrir le dossier ; aucune liste nominative |
+| Médias | Visibles de la seule équipe du projet (la direction et l'administration n'y accèdent pas). 4 Mo par fichier, 40 par projet. Le service communication ne voit un média que s'il est autorisé **et** joint à une demande |
+| Droits de diffusion | Déclarés par l'équipe, par canal (site, réseaux sociaux, lettre aux familles, affichage, presse), sur l'un de deux fondements : aucun élève reconnaissable, ou autorisations des familles vérifiées. L'application ne stocke pas ces autorisations |
+| Demande de communication | Possible une fois la fiche validée ou réalisée ; modifiable par l'équipe tant qu'elle est « À préparer » ; rôle « Service communication » attribué par l'administrateur local |
+| Archives | Dossiers réalisés, annulés ou refusés, et dossiers archivés. La recherche ne porte pas sur les notes internes |
+| Archivage par année | Décidé par l'administrateur local, qui ne voit que des nombres ; ne touche que les dossiers clos ; réversible |
+| Duplication | Réservée aux enseignants, pour un dossier qu'ils peuvent ouvrir ; les notes internes ne suivent que si la personne faisait partie de l'équipe d'origine |
+| E-mails | Désactivés par défaut dans chaque établissement ; chaque membre peut les refuser pour lui-même |
+| Retards | Une seule notification par tâche en retard (une nouvelle si l'échéance est modifiée) ; contrôle quotidien |
 
 ## Mise en ligne et services payants
 
@@ -309,6 +535,11 @@ Rien n'est déployé. Points d'attention avant une mise en ligne :
   `DATABASE_SSL=require`.
 - **API Claude** (facultative) : **facturée à l'usage**. Sans clé, l'application
   reste entièrement utilisable avec le gabarit « Généré sans IA ».
+- **Envoi d'e-mails** (facultatif) : un service SMTP est en général **payant**
+  au-delà d'un petit volume. Sans lui, les notifications restent dans
+  l'application.
+- **Tâche planifiée** (facultative) : selon l'hébergeur, la planification peut
+  dépendre de l'offre souscrite.
 - **Microsoft Entra ID** : l'enregistrement d'une application ne demande pas de
   licence supplémentaire pour une organisation qui utilise déjà Microsoft 365.
 - **Nom de domaine** : à votre charge si vous en souhaitez un.
@@ -321,13 +552,19 @@ En production, définissez `NODE_ENV=production`, ne définissez pas
 Ces fonctions **ne sont pas développées** et n'apparaissent donc pas dans
 l'interface.
 
-**Deuxième lot** — agent IA complet (autres commandes, autres documents), export
-Word et PDF, tâches collaboratives, pièces jointes privées, règles avancées du
-calendrier (périodes sensibles ou bloquées), vie scolaire, relances par e-mail,
-délégation ou réaffectation d'une étape en cas d'absence.
+**Reste du deuxième lot, reporté** — délégation ou réaffectation d'une étape de
+validation en cas d'absence ; demande de dérogation déposée depuis la fiche
+(aujourd'hui, l'enseignant la demande à l'administration, qui l'accorde dans les
+paramètres) ; prise en compte du contenu des pièces jointes par « Vérifier le
+dossier ».
 
-**Troisième lot** — communication, médiathèque privée, évaluation, statistiques,
-bilans, recherche dans les archives, archivage de fin d'année.
+**Évolutions réservées par le cahier des charges** — recherche de photos par
+description, sans identification des enfants (aujourd'hui, la médiathèque se
+cherche par légende, nom de fichier et intitulé de projet) ; stockage objet
+privé pour les pièces et les médias à la place de PostgreSQL ; graphiques dans
+les statistiques (elles sont présentées en tableaux).
 
-À étendre à chaque nouveau module : les tests d'isolation entre établissements
-(pièces, exports, statistiques, requêtes IA).
+À étendre à chaque nouveau module : les tests d'isolation entre établissements.
+Ils couvrent les pièces, les exports, les tâches, les données transmises à
+l'IA, les médias, les demandes de communication, les statistiques et la
+recherche dans les archives.

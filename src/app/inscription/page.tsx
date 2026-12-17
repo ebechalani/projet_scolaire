@@ -69,7 +69,7 @@ export default async function RegistrationPage() {
                 <Alert tone="warning" title="Un complément vous est demandé">
                   <p>{request.decisionReason}</p>
                 </Alert>
-                <ActionForm action={replyRequestAction} resetOnSuccess>
+                <ActionForm action={replyRequestAction}>
                   <input type="hidden" name="requestId" value={request.id} />
                   <Field label="Votre réponse" htmlFor={`reponse-${request.id}`} required>
                     <textarea id={`reponse-${request.id}`} name="message" rows={3} className="input" required />

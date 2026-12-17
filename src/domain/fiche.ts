@@ -14,6 +14,25 @@ import {
   type Nature,
 } from "./referentiel";
 
+/**
+ * Cours perturbé par l'action : utile à la vie scolaire. « id » identifie la
+ * ligne d'un enregistrement à l'autre.
+ */
+export type Perturbation = {
+  id: string;
+  date: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  classId: string | null;
+  /** Enseignant dont le cours est perturbé : membre de l'établissement… */
+  teacherId: string | null;
+  /** … ou nom saisi librement. */
+  teacherName: string;
+  subject: string;
+  needsReplacement: boolean;
+  note: string;
+};
+
 export type FicheData = {
   // Identification
   title: string;
@@ -27,6 +46,8 @@ export type FicheData = {
   // Pourquoi ?
   justification: string;
   axisIds: string[];
+  /** Objectifs du projet d'établissement visés par l'action. */
+  peObjectiveIds: string[];
   pathIds: string[];
   odd: number[];
   objectifs: string;
@@ -67,6 +88,7 @@ export type FicheData = {
   pieces: string;
   communication: string;
   coursPerturbes: string;
+  perturbations: Perturbation[];
   remplacements: string;
   formation: Formation;
   formationDetail: string;
@@ -89,6 +111,7 @@ export function emptyFiche(): FicheData {
     disciplineIds: [],
     justification: "",
     axisIds: [],
+    peObjectiveIds: [],
     pathIds: [],
     odd: [],
     objectifs: "",
@@ -125,6 +148,7 @@ export function emptyFiche(): FicheData {
     pieces: "",
     communication: "",
     coursPerturbes: "",
+    perturbations: [],
     remplacements: "",
     formation: "aucune",
     formationDetail: "",
@@ -158,6 +182,19 @@ export const budgetLineSchema = z.object({
   payer: z.enum(["etablissement", "familles"]).default("etablissement"),
 });
 
+export const perturbationSchema = z.object({
+  id: uuid,
+  date: isoDate.default(null),
+  startTime: time.default(null),
+  endTime: time.default(null),
+  classId: uuid.nullable().default(null),
+  teacherId: uuid.nullable().default(null),
+  teacherName: z.string().max(200).default(""),
+  subject: z.string().max(200).default(""),
+  needsReplacement: z.boolean().default(false),
+  note: z.string().max(1000).default(""),
+});
+
 export const ficheSchema = z.object({
   title: z.string().max(200).default(""),
   actionType: z.enum(ACTION_TYPES).nullable().default(null),
@@ -169,6 +206,7 @@ export const ficheSchema = z.object({
   disciplineIds: z.array(uuid).max(30).default([]),
   justification: text(5000),
   axisIds: z.array(uuid).max(30).default([]),
+  peObjectiveIds: z.array(uuid).max(30).default([]),
   pathIds: z.array(uuid).max(30).default([]),
   odd: z.array(z.number().int().min(1).max(17)).max(17).default([]),
   objectifs: text(5000),
@@ -209,6 +247,7 @@ export const ficheSchema = z.object({
   pieces: text(5000),
   communication: text(5000),
   coursPerturbes: text(5000),
+  perturbations: z.array(perturbationSchema).max(60).default([]),
   remplacements: text(5000),
   formation: z.enum(FORMATIONS).default("aucune"),
   formationDetail: text(2000),
@@ -259,7 +298,7 @@ export function fieldLabel(field: FicheField, type: ActionType | null): string {
     case "endDate":
       return type === "voyage" ? "Date de retour" : "Date de fin (si plusieurs jours)";
     case "intervenants":
-      return type === "intervention" ? "Intervenant éventuel" : "Intervenants extérieurs";
+      return "Intervenants extérieurs éventuels";
     case "transport":
       return type === "voyage" ? "Transports" : "Transport";
     default:
@@ -272,16 +311,17 @@ export const FIELD_LABELS: Partial<Record<FicheField, string>> = {
   actionType: "Type d'action",
   nature: "Nature de l'action",
   schoolYearId: "Année scolaire",
-  preparation: "Date ou période de préparation",
+  preparation: "Date de préparation",
   coorganizerIds: "Coorganisateurs",
   disciplineIds: "Disciplines",
-  justification: "Justification",
-  axisIds: "Axes du projet d'établissement",
-  pathIds: "Parcours éducatifs",
+  justification: "Pourquoi cette action ?",
+  axisIds: "Axes du projet d'établissement (PE)",
+  peObjectiveIds: "Objectifs visés du projet d'établissement (PE)",
+  pathIds: "Parcours visés",
   odd: "Objectifs de développement durable (ODD)",
-  objectifs: "Objectifs pédagogiques",
+  objectifs: "Objectifs de l'action",
   competences: "Compétences travaillées",
-  indicateurs: "Indicateurs de réussite",
+  indicateurs: "Critères d'évaluation",
   classIds: "Classes",
   groupes: "Groupes ou précisions",
   headcount: "Effectif prévisionnel",
@@ -299,13 +339,14 @@ export const FIELD_LABELS: Partial<Record<FicheField, string>> = {
   reunionParents: "Réunion des parents",
   reunionDate: "Date de la réunion des parents",
   reunionSupport: "Support de la réunion",
-  materiel: "Matériel",
-  informatique: "Informatique",
+  materiel: "Matériels",
+  informatique: "Besoins en informatique",
   locaux: "Locaux",
-  besoinsFinanciers: "Besoins financiers",
+  besoinsFinanciers: "Moyens financiers nécessaires",
   pieces: "Pièces utiles",
   communication: "Besoins de communication",
-  coursPerturbes: "Cours perturbés",
+  coursPerturbes: "Cours perturbés (précisions)",
+  perturbations: "Cours perturbés",
   remplacements: "Remplacements à prévoir",
   formation: "Formation liée au projet",
   formationDetail: "Précisions sur la formation",
@@ -320,7 +361,7 @@ export const FORM_STEPS = [
   { key: "identification", label: "Identification" },
   { key: "pourquoi", label: "Pourquoi ?" },
   { key: "pour-qui", label: "Pour qui ?" },
-  { key: "quoi", label: "Quoi, où et quand ?" },
+  { key: "quoi", label: "Quoi ? Comment ? Où ? Quand ?" },
   { key: "moyens", label: "Moyens" },
   { key: "budget", label: "Budget" },
   { key: "recapitulatif", label: "Récapitulatif" },
@@ -346,7 +387,7 @@ export function checkCompleteness(f: FicheData, budget: BudgetSummary): Missing[
   if (!type) add("actionType", "identification", "Choisissez le type d'action.");
   if (!f.schoolYearId) add("schoolYearId", "identification", "Choisissez l'année scolaire.");
 
-  if (blank(f.objectifs)) add("objectifs", "pourquoi", "Précisez les objectifs pédagogiques.");
+  if (blank(f.objectifs)) add("objectifs", "pourquoi", "Précisez les objectifs de l'action.");
 
   if (f.classIds.length === 0 && blank(f.groupes)) {
     add("classIds", "pour-qui", "Indiquez les classes ou les groupes concernés.");
@@ -394,6 +435,14 @@ export function checkCompleteness(f: FicheData, budget: BudgetSummary): Missing[
       add("reunionParents", "quoi", "Indiquez si une réunion des parents est prévue.");
     }
   }
+
+  f.perturbations.forEach((p, i) => {
+    if (!p.date || !p.startTime || !p.endTime) {
+      add("perturbations", "moyens", `Cours perturbé n° ${i + 1} : indiquez la date et les heures de début et de fin.`);
+    } else if (p.endTime <= p.startTime) {
+      add("perturbations", "moyens", `Cours perturbé n° ${i + 1} : l'heure de fin doit suivre l'heure de début.`);
+    }
+  });
 
   if (f.budgetStatus === "non_renseigne") {
     add(
@@ -456,4 +505,9 @@ export function circuitFingerprint(f: FicheData, budget: BudgetSummary): string 
     budgetStatus: f.budgetStatus,
     totals: budget.totals.map((t) => [t.currency, t.schoolCents, t.familiesCents]),
   });
+}
+
+/** Identifie le contenu d'un cours perturbé : s'il change, la vie scolaire doit le retraiter. */
+export function perturbationSignature(p: Perturbation): string {
+  return JSON.stringify([p.date, p.startTime, p.endTime, p.classId, p.teacherId, p.teacherName.trim(), p.subject.trim(), p.needsReplacement]);
 }

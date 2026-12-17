@@ -5,7 +5,11 @@ import type { NextConfig } from "next";
 // ni partagé entre utilisateurs ou entre écoles.
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ["pg"],
+  serverExternalPackages: ["pg", "pdfkit", "nodemailer"],
+  experimental: {
+    // Les pièces jointes (4 Mo au plus) passent par une action serveur.
+    serverActions: { bodySizeLimit: "5mb" },
+  },
   turbopack: {
     rules: {
       "*.css": {

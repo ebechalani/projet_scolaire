@@ -3,9 +3,11 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import type { Actor, Identity } from "../actor";
 import { isProduction } from "../env";
 import { resolveSession, SESSION_DURATION_HOURS, type SessionInfo } from "./identity";
+import { flushSchoolWork } from "../services/emails";
 
 export const SESSION_COOKIE = "ps_session";
 export const OIDC_COOKIE = "ps_oidc";
@@ -45,8 +47,21 @@ export async function requireSession(): Promise<SessionInfo> {
 export async function requireActor(): Promise<Actor> {
   const session = await requireSession();
   if (!session.actor) redirect("/espaces");
+  scheduleSchoolWork(session.actor.schoolId, session.actor.school.timezone);
   return session.actor;
 }
+
+/**
+ * Une fois la réponse envoyée : contrôle quotidien (retards) et envoi des
+ * e-mails en attente de l'établissement. Une seule fois par requête.
+ */
+const scheduleSchoolWork = cache((schoolId: string, timezone: string): void => {
+  try {
+    after(() => flushSchoolWork(schoolId, timezone));
+  } catch {
+    // Hors d'une requête (scripts, tests) : rien à planifier.
+  }
+});
 
 export async function requirePlatformAdmin(): Promise<Identity> {
   const session = await requireSession();

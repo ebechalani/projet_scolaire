@@ -96,11 +96,12 @@ export const FORMATION_LABELS: Record<Formation, string> = {
   suivie: "Suivie",
 };
 
-export const REF_KINDS = ["discipline", "axe", "parcours", "salle"] as const;
+export const REF_KINDS = ["discipline", "axe", "objectif_pe", "parcours", "salle"] as const;
 export type RefKind = (typeof REF_KINDS)[number];
 export const REF_KIND_LABELS: Record<RefKind, { singular: string; plural: string }> = {
   discipline: { singular: "Discipline", plural: "Disciplines" },
   axe: { singular: "Axe du projet d'établissement", plural: "Axes du projet d'établissement" },
+  objectif_pe: { singular: "Objectif du projet d'établissement", plural: "Objectifs du projet d'établissement" },
   parcours: { singular: "Parcours éducatif", plural: "Parcours éducatifs" },
   salle: { singular: "Salle réservable", plural: "Salles réservables" },
 };
@@ -162,3 +163,82 @@ export function isValidTimezone(tz: string): boolean {
     return false;
   }
 }
+
+// ── Deuxième lot ─────────────────────────────────────────────────────────────
+
+export const TASK_STATUSES = ["a_faire", "en_cours", "a_verifier", "terminee"] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+  a_faire: "À faire",
+  en_cours: "En cours",
+  a_verifier: "À vérifier",
+  terminee: "Terminée",
+};
+
+export const TASK_ORIGINS = ["manuelle", "ia", "regles", "modele", "copie"] as const;
+export type TaskOrigin = (typeof TASK_ORIGINS)[number];
+export const TASK_ORIGIN_LABELS: Record<TaskOrigin, string> = {
+  manuelle: "Créée à la main",
+  ia: "Proposée par l'agent IA, puis acceptée",
+  regles: "Proposée sans IA, puis acceptée",
+  modele: "Issue d'un modèle de l'établissement, relue",
+  copie: "Reprise d'un projet dupliqué, à relire",
+};
+
+export const PERIOD_KINDS = ["sensible", "bloquee"] as const;
+export type PeriodKind = (typeof PERIOD_KINDS)[number];
+export const PERIOD_KIND_LABELS: Record<PeriodKind, string> = {
+  sensible: "Période sensible",
+  bloquee: "Période bloquée",
+};
+
+export const HANDLING_STATUSES = ["remplacement_prevu", "sans_remplacement", "pris_en_compte"] as const;
+export type HandlingStatus = (typeof HANDLING_STATUSES)[number];
+export const HANDLING_STATUS_LABELS: Record<HandlingStatus, string> = {
+  remplacement_prevu: "Remplacement prévu",
+  sans_remplacement: "Sans remplacement",
+  pris_en_compte: "Pris en compte",
+};
+
+// ── Troisième lot ────────────────────────────────────────────────────────────
+
+export const MEDIA_KINDS = ["photo", "support"] as const;
+export type MediaKind = (typeof MEDIA_KINDS)[number];
+export const MEDIA_KIND_LABELS: Record<MediaKind, string> = {
+  photo: "Photo",
+  support: "Support (affiche, présentation, document)",
+};
+
+/** Canaux de diffusion du service communication. */
+export const CHANNELS = ["site", "reseaux", "lettre", "affichage", "presse"] as const;
+export type Channel = (typeof CHANNELS)[number];
+export const CHANNEL_LABELS: Record<Channel, string> = {
+  site: "Site de l'établissement",
+  reseaux: "Réseaux sociaux de l'établissement",
+  lettre: "Lettre d'information aux familles",
+  affichage: "Affichage dans l'établissement",
+  presse: "Presse",
+};
+
+/** Fondement déclaré des droits de diffusion d'un média. */
+export const RIGHTS_BASES = ["sans_eleve", "autorisations_verifiees"] as const;
+export type RightsBasis = (typeof RIGHTS_BASES)[number];
+export const RIGHTS_BASIS_LABELS: Record<RightsBasis, string> = {
+  sans_eleve: "Aucun élève n'est reconnaissable",
+  autorisations_verifiees: "Les autorisations de diffusion des personnes visibles ont été vérifiées",
+};
+
+export const COMM_STATUSES = ["a_preparer", "pret", "publie"] as const;
+export type CommStatus = (typeof COMM_STATUSES)[number];
+export const COMM_STATUS_LABELS: Record<CommStatus, string> = {
+  a_preparer: "À préparer",
+  pret: "Prêt",
+  publie: "Publié",
+};
+
+export const ATTACHMENT_CATEGORIES = ["piece", "compte_rendu_formation"] as const;
+export type AttachmentCategory = (typeof ATTACHMENT_CATEGORIES)[number];
+export const ATTACHMENT_CATEGORY_LABELS: Record<AttachmentCategory, string> = {
+  piece: "Pièce du dossier",
+  compte_rendu_formation: "Compte rendu de formation",
+};

@@ -68,6 +68,32 @@ export default async function SchoolSettingsPage() {
           </ActionForm>
         ) : null}
       </Card>
+      <Card title="Second logo de l'en-tête des documents">
+        <p className="mb-3 text-sm text-slate-700">
+          Facultatif. Il se place à droite de l&apos;en-tête des fiches et des documents imprimés ou exportés (réseau, partenaire, homologation).
+          Pour afficher plusieurs logos côte à côte, réunissez-les dans une seule image.
+        </p>
+        {s.hasPartnerLogo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src="/api/logo?emplacement=partenaire" alt="Second logo de l'en-tête" className="mb-3 max-h-24 w-auto" />
+        ) : (
+          <p className="mb-3 text-sm text-slate-600">Aucun second logo pour le moment.</p>
+        )}
+        <ActionForm action={logoAction} className="space-y-3">
+          <input type="hidden" name="slot" value="partenaire" />
+          <Field label="Fichier image" htmlFor="logo-partenaire" hint="PNG ou JPEG de préférence (une image WebP s'affiche à l'écran mais n'est pas reprise dans les exports Word et PDF), 300 Ko au maximum.">
+            <input id="logo-partenaire" name="logo" type="file" accept="image/png,image/jpeg,image/webp" className="block w-full text-sm" />
+          </Field>
+          <SubmitButton>Enregistrer le second logo</SubmitButton>
+        </ActionForm>
+        {s.hasPartnerLogo ? (
+          <ActionForm action={logoAction} className="mt-3">
+            <input type="hidden" name="slot" value="partenaire" />
+            <input type="hidden" name="remove" value="1" />
+            <SubmitButton className="btn-danger">Retirer le second logo</SubmitButton>
+          </ActionForm>
+        ) : null}
+      </Card>
     </div>
   );
 }

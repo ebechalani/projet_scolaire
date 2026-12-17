@@ -108,7 +108,7 @@ const settingsSchema = z.object({
 
 export type SchoolSettings = z.output<typeof settingsSchema>;
 
-export async function getSchoolSettings(db: Db, actor: Actor): Promise<SchoolSettings & { hasLogo: boolean }> {
+export async function getSchoolSettings(db: Db, actor: Actor): Promise<SchoolSettings & { hasLogo: boolean; hasPartnerLogo: boolean }> {
   const row = await db.one<{
     name: string;
     timezone: string;
@@ -118,9 +118,10 @@ export async function getSchoolSettings(db: Db, actor: Actor): Promise<SchoolSet
     contact_phone: string | null;
     address: string | null;
     has_logo: boolean;
+    has_partner_logo: boolean;
   }>(
     `select name, timezone, brand_color, reminder_delay_days, contact_email, contact_phone, address,
-            (logo_data is not null) as has_logo
+            (logo_data is not null) as has_logo, (partner_logo_data is not null) as has_partner_logo
        from schools where id = $1`,
     [actor.schoolId],
   );
@@ -133,6 +134,7 @@ export async function getSchoolSettings(db: Db, actor: Actor): Promise<SchoolSet
     contactPhone: row.contact_phone ?? "",
     address: row.address ?? "",
     hasLogo: row.has_logo,
+    hasPartnerLogo: row.has_partner_logo,
   };
 }
 
@@ -165,26 +167,54 @@ export async function updateSchoolSettings(db: Db, actor: Actor, input: z.input<
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 export const LOGO_MAX_BYTES = 300 * 1024;
 
-export async function setLogo(db: Db, actor: Actor, logo: { data: Buffer; mime: string } | null): Promise<void> {
-  requireRole(actor, "admin");
-  if (logo) {
-    if (!LOGO_TYPES.includes(logo.mime)) throw invalide("Le logo doit être une image PNG, JPEG ou WebP.");
-    if (logo.data.length > LOGO_MAX_BYTES) throw invalide("Le logo ne doit pas dépasser 300 Ko.");
-  }
-  await db.query("update schools set logo_data = $2, logo_mime = $3, updated_at = now() where id = $1", [
-    actor.schoolId,
-    logo?.data ?? null,
-    logo?.mime ?? null,
-  ]);
+/**
+ * « principal » : logo de l'établissement (interface et documents).
+ * « partenaire » : second logo, à droite de l'en-tête des documents (réseau, homologation).
+ */
+export const LOGO_SLOTS = ["principal", "partenaire"] as const;
+export type LogoSlot = (typeof LOGO_SLOTS)[number];
+
+/** Colonnes de chaque emplacement : noms fixes, jamais issus d'une saisie. */
+const LOGO_COLUMNS: Record<LogoSlot, { data: string; mime: string }> = {
+  principal: { data: "logo_data", mime: "logo_mime" },
+  partenaire: { data: "partner_logo_data", mime: "partner_logo_mime" },
+};
+
+/** Type réel de l'image, lu dans ses premiers octets : le type annoncé par le navigateur ne suffit pas. */
+function sniffImage(data: Buffer): string | null {
+  if (data.length >= 8 && data.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff) return "image/jpeg";
+  if (data.length >= 12 && data.subarray(0, 4).toString("latin1") === "RIFF" && data.subarray(8, 12).toString("latin1") === "WEBP") return "image/webp";
+  return null;
 }
 
-export async function getLogo(db: Db, actor: Actor): Promise<{ data: Buffer; mime: string } | null> {
-  const row = await db.maybeOne<{ logo_data: Buffer | null; logo_mime: string | null }>(
-    "select logo_data, logo_mime from schools where id = $1",
+export async function setLogo(db: Db, actor: Actor, logo: { data: Buffer; mime: string } | null, slot: LogoSlot = "principal"): Promise<void> {
+  requireRole(actor, "admin");
+  const columns = LOGO_COLUMNS[slot];
+  if (!columns) throw invalide("Emplacement de logo inconnu.");
+  let mime: string | null = null;
+  if (logo) {
+    if (logo.data.length > LOGO_MAX_BYTES) throw invalide("Le logo ne doit pas dépasser 300 Ko.");
+    mime = sniffImage(logo.data);
+    if (!mime || !LOGO_TYPES.includes(mime)) throw invalide("Le logo doit être une image PNG, JPEG ou WebP.");
+  }
+  await db.query(`update schools set ${columns.data} = $2, ${columns.mime} = $3, updated_at = now() where id = $1`, [
+    actor.schoolId,
+    logo?.data ?? null,
+    mime,
+  ]);
+  await audit(db, actor, "etablissement.logo", { emplacement: slot, action: logo ? "enregistré" : "retiré" });
+}
+
+export async function getLogo(db: Db, actor: Actor, slot: LogoSlot = "principal"): Promise<{ data: Buffer; mime: string } | null> {
+  const columns = LOGO_COLUMNS[slot];
+  if (!columns) return null;
+  const row = await db.maybeOne<{ data: Buffer | null; mime: string | null }>(
+    `select ${columns.data} as data, ${columns.mime} as mime from schools where id = $1`,
     [actor.schoolId],
   );
-  if (!row?.logo_data || !row.logo_mime) return null;
-  return { data: row.logo_data, mime: row.logo_mime };
+  if (!row?.data || !row.mime) return null;
+  return { data: row.data, mime: row.mime };
 }
 
 // ── Années scolaires ─────────────────────────────────────────────────────────

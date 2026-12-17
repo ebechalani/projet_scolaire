@@ -86,6 +86,9 @@ export type ProjectCore = {
   validatedAt: Date | null;
   closedAt: Date | null;
   closedReason: string | null;
+  /** Dossier archivé : consultable, mais en lecture seule. */
+  archivedAt: Date | null;
+  duplicatedFrom: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -124,6 +127,8 @@ type ProjectRow = {
   validated_at: Date | null;
   closed_at: Date | null;
   closed_reason: string | null;
+  archived_at: Date | null;
+  duplicated_from: string | null;
   created_at: Date;
   updated_at: Date;
 };
@@ -211,6 +216,8 @@ export async function loadProject(
       validatedAt: row.validated_at,
       closedAt: row.closed_at,
       closedReason: row.closed_reason,
+      archivedAt: row.archived_at,
+      duplicatedFrom: row.duplicated_from,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     },
@@ -263,13 +270,18 @@ export async function computeAccess(db: Db, actor: Actor, project: LoadedProject
     isOrganizer,
     isTeam,
     canView,
-    canEdit: isTeam && EDITABLE_STATUSES.includes(core.status),
+    canEdit: isTeam && EDITABLE_STATUSES.includes(core.status) && core.archivedAt === null,
     // Section réservée : jamais pour un membre de l'équipe du projet.
-    canEditFinance: hasRole(actor, "finance") && !isTeam && deposited && canView,
+    canEditFinance: hasRole(actor, "finance") && !isTeam && deposited && canView && core.archivedAt === null,
   };
 }
 
-/** Charge un dossier ou répond « introuvable » si la personne n'y a pas droit. */
+export const ARCHIVED_MESSAGE = "Ce dossier est archivé : il est consultable, mais plus modifiable.";
+
+/**
+ * Charge un dossier ou répond « introuvable » si la personne n'y a pas droit.
+ * `lock` annonce une écriture : elle est refusée sur un dossier archivé.
+ */
 export async function loadVisibleProject(
   db: Db,
   actor: Actor,
@@ -280,6 +292,7 @@ export async function loadVisibleProject(
   const access = await computeAccess(db, actor, project);
   // Même réponse que pour un dossier inexistant : on ne révèle pas son existence.
   if (!access.canView) throw introuvable("Dossier introuvable.");
+  if (options.lock && project.core.archivedAt !== null) throw refuse(ARCHIVED_MESSAGE);
   return { project, access };
 }
 
@@ -409,13 +422,30 @@ export async function saveFiche(db: Db, actor: Actor, projectId: string, input: 
   };
   f.disciplineIds = await refIds(f.disciplineIds, "discipline");
   f.axisIds = await refIds(f.axisIds, "axe");
+  f.peObjectiveIds = await refIds(f.peObjectiveIds, "objectif_pe");
   f.pathIds = await refIds(f.pathIds, "parcours");
 
   const members = await existingIds(
     db,
     "select id from memberships where school_id = $1 and status <> 'desactive' and id = any($2)",
-    [s, [...f.coorganizerIds, ...f.accompanistIds]],
+    [s, [...f.coorganizerIds, ...f.accompanistIds, ...f.perturbations.flatMap((p) => (p.teacherId ? [p.teacherId] : []))]],
   );
+  // Cours perturbés : classes et enseignants de l'établissement uniquement.
+  const perturbationClasses = await existingIds(db, "select id from classes where school_id = $1 and id = any($2)", [
+    s,
+    f.perturbations.flatMap((p) => (p.classId ? [p.classId] : [])),
+  ]);
+  const seenPerturbations = new Set<string>();
+  f.perturbations = f.perturbations
+    .filter((p) => (seenPerturbations.has(p.id) ? false : (seenPerturbations.add(p.id), true)))
+    .map((p) => ({
+      ...p,
+      classId: p.classId && perturbationClasses.has(p.classId) ? p.classId : null,
+      teacherId: p.teacherId && members.has(p.teacherId) ? p.teacherId : null,
+      teacherName: p.teacherName.trim(),
+      subject: p.subject.trim(),
+      note: p.note.trim(),
+    }));
   const organizerId = project.core.organizerId;
   f.coorganizerIds = [...new Set(f.coorganizerIds)].filter((id) => members.has(id) && id !== organizerId);
   f.accompanistIds = [...new Set(f.accompanistIds)].filter((id) => members.has(id));
@@ -490,6 +520,68 @@ export async function deleteDraft(db: Db, actor: Actor, projectId: string): Prom
     throw refuse("Seul un brouillon jamais déposé peut être supprimé par son organisateur.");
   }
   await db.query("delete from projects where school_id = $1 and id = $2", [actor.schoolId, projectId]);
+}
+
+/**
+ * Duplique un projet en un nouveau brouillon dont la personne devient
+ * l'organisatrice. Ne sont PAS repris : les visas et l'historique, les dates
+ * et horaires, les cours perturbés, les tâches terminées, les pièces, les
+ * documents, le bilan, la section du service financier et les médias.
+ */
+export async function duplicateProject(db: Db, actor: Actor, projectId: string): Promise<string> {
+  if (!hasRole(actor, "enseignant")) throw refuse("Seuls les enseignants peuvent dupliquer une fiche action.");
+  const { project, access } = await loadVisibleProject(db, actor, projectId);
+  const source = project.fiche;
+  const year = await db.maybeOne<{ id: string }>(
+    "select id from school_years where school_id = $1 order by is_current desc, start_date desc limit 1",
+    [actor.schoolId],
+  );
+  const title = `${source.title.trim().slice(0, 190)} (copie)`;
+  const row = await db.one<{ id: string }>(
+    `insert into projects (school_id, school_year_id, organizer_id, title, updated_by, duplicated_from)
+     values ($1, $2, $3, $4, $3, $5) returning id`,
+    [actor.schoolId, year?.id ?? null, actor.memberId, title, projectId],
+  );
+  const copy: FicheData = {
+    ...source,
+    title,
+    schoolYearId: year?.id ?? null,
+    // Les dates ne sont jamais reprises : elles sont à saisir pour la nouvelle action.
+    preparation: "",
+    startDate: null,
+    endDate: null,
+    startTime: null,
+    endTime: null,
+    reunionDate: null,
+    perturbations: [],
+    coursPerturbes: "",
+    remplacements: "",
+    formation: "aucune",
+    formationDetail: "",
+    coorganizerIds: source.coorganizerIds.filter((id) => id !== actor.memberId),
+    // Les notes internes appartiennent à l'équipe du projet d'origine.
+    notesInternes: access.isTeam ? source.notesInternes : "",
+  };
+  await saveFiche(db, actor, row.id, copy);
+  const tasks = await db.query<{ title: string; description: string | null; suggested_role: string | null; sort: number }>(
+    `select title, description, suggested_role, sort from tasks
+      where school_id = $1 and project_id = $2 and status <> 'terminee' order by sort, created_at`,
+    [actor.schoolId, projectId],
+  );
+  for (const task of tasks) {
+    // Sans responsable ni échéance : personne n'est sollicité avant relecture.
+    await db.query(
+      `insert into tasks (school_id, project_id, title, description, suggested_role, origin, created_by, sort)
+       values ($1, $2, $3, $4, $5, 'copie', $6, $7)`,
+      [actor.schoolId, row.id, task.title, task.description, task.suggested_role, actor.memberId, task.sort],
+    );
+  }
+  await logEvent(db, actor, row.id, {
+    kind: "creation",
+    message: `Brouillon créé par duplication de « ${source.title || "(sans titre)"} ». Les visas, les dates, les tâches terminées, les pièces, les documents, le bilan et les médias n'ont pas été repris.`,
+    data: { source: projectId, taches: tasks.length },
+  });
+  return row.id;
 }
 
 // ── Chevauchements ───────────────────────────────────────────────────────────
@@ -705,6 +797,7 @@ export async function listProjects(
        join memberships o on o.id = p.organizer_id
        ${SQL_CURRENT_STEP}
       where p.school_id = :school
+        and p.archived_at is null
         and (${viewCondition(view)})
         and (:search = '' or p.title ilike '%' || :search || '%')
       order by p.updated_at desc
@@ -739,7 +832,7 @@ export async function countViews(db: Db, actor: Actor): Promise<Record<Exclude<L
   const [sql, params] = named(
     `select ${views.map((v, i) => `count(*) filter (where ${viewCondition(v)}) as c${i}`).join(", ")}
        from projects p ${SQL_CURRENT_STEP}
-      where p.school_id = :school`,
+      where p.school_id = :school and p.archived_at is null`,
     actorParams(actor),
   );
   const row = await db.one<Record<string, string>>(sql, params);

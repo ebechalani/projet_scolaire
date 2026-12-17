@@ -9,6 +9,7 @@ import { closePool, withDb } from "@/server/db";
 import { decideAs, draftFiche, signInAs, submitAs } from "@/server/demo/builder";
 import { addDemoProjects } from "@/server/demo/seed";
 import { DEMO_IDENTITIES } from "@/server/demo/identities";
+import type { AiProvider } from "@/server/ai";
 import { getDocumentFacts, listDocuments, prepareCirculaire, saveDocument } from "@/server/services/documents";
 import { listNotifications } from "@/server/services/notifications";
 import { countViews, findConflicts, listCalendar, listProjects, loadProject, saveFiche } from "@/server/services/projects";
@@ -298,19 +299,33 @@ describe("Scénarios 3 à 5 — « Visite du musée des sciences »", () => {
 
   it("scénario 3 bis : le connecteur IA est appelé avec des données minimisées et son résultat reste une proposition", async () => {
     const seen: string[] = [];
-    const fake = {
+    const fake: AiProvider = {
       model: "modele-de-test",
-      async writeCirculaire(facts: unknown) {
-        seen.push(JSON.stringify(facts));
+      async writeDocument(_kind, data) {
+        seen.push(JSON.stringify(data));
         return "Madame, Monsieur, la classe de 4e B visitera le musée des sciences. Participation : 10 USD par élève. Coupon-réponse.";
+      },
+      async proposeTasks() {
+        return [];
+      },
+      async rewrite(selection) {
+        return selection;
       },
     };
     const proposal = await asActor(karim, (db) => prepareCirculaire(db, karim, projectId, fake));
     expect(proposal.origin).toBe("ia");
     expect(seen[0]).not.toContain("NOTE-INTERNE");
+    // Ni le détail du budget, ni les encadrants : seulement ce que les familles liront.
+    expect(seen[0]).not.toContain("360");
+    expect(seen[0]).not.toContain("accompagnateurs");
     expect(await asActor(karim, (db) => listDocuments(db, karim, projectId))).toHaveLength(0);
     // Si le fournisseur échoue, le gabarit local prend le relais.
-    const failing = { model: "x", async writeCirculaire(): Promise<string> { throw new Error("panne"); } };
+    const failing: AiProvider = {
+      ...fake,
+      async writeDocument(): Promise<string> {
+        throw new Error("panne");
+      },
+    };
     const fallback = await asActor(karim, (db) => prepareCirculaire(db, karim, projectId, failing));
     expect(fallback.origin).toBe("gabarit");
   });

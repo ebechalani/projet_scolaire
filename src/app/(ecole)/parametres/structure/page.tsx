@@ -7,7 +7,7 @@ import { loadReferentials } from "@/server/services/referentials";
 
 function AddForm({ kind, parentId, label, placeholder }: { kind: string; parentId?: string; label: string; placeholder: string }) {
   return (
-    <ActionForm action={saveStructureAction} className="flex flex-wrap items-end gap-2" resetOnSuccess hideSuccess>
+    <ActionForm action={saveStructureAction} className="flex flex-wrap items-end gap-2" hideSuccess>
       <input type="hidden" name="kind" value={kind} />
       {parentId ? <input type="hidden" name="parentId" value={parentId} /> : null}
       <label>

@@ -12,7 +12,8 @@ import {
   startOfWeek,
   todayIn,
 } from "@/domain/dates";
-import { ACTION_TYPE_LABELS, ACTION_TYPES } from "@/domain/referentiel";
+import { periodCoversDay, type Period } from "@/domain/periodes";
+import { ACTION_TYPE_LABELS, ACTION_TYPES, PERIOD_KIND_LABELS } from "@/domain/referentiel";
 import { asActor, hasRole } from "@/server/actor";
 import { requireActor } from "@/server/auth/session";
 import {
@@ -25,7 +26,9 @@ import {
   type CalendarKind,
   type ListView,
 } from "@/server/services/projects";
+import { listPeriods } from "@/server/services/periods";
 import { loadReferentials } from "@/server/services/referentials";
+import { countMyTasks } from "@/server/services/tasks";
 
 export const metadata = { title: "Calendrier" };
 
@@ -112,8 +115,30 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     refs: await loadReferentials(db, actor),
     toValidate: await listProjects(db, actor, "a-valider"),
     toComplete: await listProjects(db, actor, "a-completer"),
+    periods: await listPeriods(db, actor, { from, to }),
+    tasks: await countMyTasks(db, actor),
   }));
-  const { events, counts, refs } = data;
+  const { events, counts, refs, periods, tasks } = data;
+  const periodsOn = (day: string) => periods.filter((p) => periodCoversDay(p, day));
+  const periodScope = (p: Period) =>
+    [
+      p.levelIds.length > 0 ? p.levelIds.map((id) => refs.levels.find((l) => l.id === id)?.name ?? "").filter(Boolean).join(", ") : "toute l'école",
+      p.actionTypes.length > 0 ? p.actionTypes.map((t) => ACTION_TYPE_LABELS[t]).join(", ") : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  const periodMark = (p: Period, detailed: boolean) => (
+    <span
+      key={p.id}
+      title={`${PERIOD_KIND_LABELS[p.kind]} — ${periodScope(p)} — ${p.reason}`}
+      className={`block rounded px-1.5 py-0.5 text-[11px] font-semibold leading-snug ${p.kind === "bloquee" ? "bg-red-100 text-red-900" : "bg-amber-100 text-amber-900"}`}
+    >
+      <span aria-hidden="true">{p.kind === "bloquee" ? "⊘ " : "⚠ "}</span>
+      <span className="sr-only">{PERIOD_KIND_LABELS[p.kind]} : </span>
+      {p.label}
+      {detailed ? <span className="font-normal"> — {PERIOD_KIND_LABELS[p.kind].toLowerCase()}, {periodScope(p)}. {p.reason}</span> : null}
+    </span>
+  );
 
   const byDay = new Map<string, CalendarEvent[]>();
   for (const event of events) {
@@ -165,8 +190,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <h3 className="mb-1.5 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
               <span className="first-letter:uppercase">{formatDateLong(day)}</span>
               {day === today ? <span className="rounded bg-brand px-1.5 py-0.5 text-xs font-bold text-white">Aujourd&apos;hui</span> : null}
-              {isBusy(day) ? <span className="rounded border border-amber-500 bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-900">⚠ Période chargée</span> : null}
+              {isBusy(day) ? <span className="rounded border border-amber-500 bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-900">⚠ Journée chargée</span> : null}
             </h3>
+            {periodsOn(day).length > 0 ? <div className="mb-1.5 space-y-1">{periodsOn(day).map((p) => periodMark(p, true))}</div> : null}
             <ul className="space-y-1.5">
               {byDay.get(day)!.map((event) => (
                 <li key={event.id}>
@@ -194,13 +220,19 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         }
       />
 
-      <section aria-label="Mes compteurs" className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-5">
+      <section aria-label="Mes compteurs" className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
         {counterViews.map((v) => (
           <Link key={v} href={`/fiches?vue=${v}`} className="card block p-3 hover:border-brand">
             <span className="block text-2xl font-bold text-slate-900">{counts[v]}</span>
             <span className="block text-sm text-slate-700">{LIST_VIEW_LABELS[v]}</span>
           </Link>
         ))}
+        <Link href="/taches" className={`card block p-3 hover:border-brand ${tasks.late > 0 ? "border-red-300" : ""}`}>
+          <span className="block text-2xl font-bold text-slate-900">{tasks.open}</span>
+          <span className="block text-sm text-slate-700">
+            Mes tâches{tasks.late > 0 ? <span className="font-semibold text-red-800"> · {tasks.late} en retard</span> : null}
+          </span>
+        </Link>
       </section>
 
       {urgent.length > 0 ? (
@@ -346,7 +378,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                                 </Link>
                               ) : null}
                             </div>
-                            {isBusy(day) ? <p className="mb-1 text-[11px] font-semibold text-amber-800">⚠ Période chargée</p> : null}
+                            {periodsOn(day).length > 0 ? <div className="mb-1 space-y-0.5">{periodsOn(day).map((p) => periodMark(p, false))}</div> : null}
+                            {isBusy(day) ? <p className="mb-1 text-[11px] font-semibold text-amber-800">⚠ Journée chargée</p> : null}
                             <ul className="space-y-1">
                               {dayEvents.map((event) => (
                                 <li key={event.id}>
@@ -373,7 +406,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               {CALENDAR_KIND_LABELS[k]}
             </span>
           ))}
-          <span>⚠ Période chargée : au moins {BUSY_THRESHOLD} actions le même jour (repère indicatif).</span>
+          <span>⚠ Journée chargée : au moins {BUSY_THRESHOLD} actions le même jour (repère indicatif).</span>
+          <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900">⚠ Période sensible : alerte au dépôt</span>
+          <span className="rounded bg-red-100 px-1.5 py-0.5 font-semibold text-red-900">⊘ Période bloquée : dépôt empêché sauf dérogation</span>
         </div>
       </Card>
 

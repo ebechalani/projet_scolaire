@@ -40,7 +40,7 @@ export default async function CurrenciesPage() {
         </ul>
       </Card>
       <Card title="Ajouter une devise">
-        <ActionForm action={saveCurrencyAction} className="flex flex-wrap items-end gap-2" resetOnSuccess>
+        <ActionForm action={saveCurrencyAction} className="flex flex-wrap items-end gap-2">
           <label>
             <span className="label">Code (3 lettres)</span>
             <input name="code" className="input w-28 uppercase" placeholder="LBP" required maxLength={3} minLength={3} />

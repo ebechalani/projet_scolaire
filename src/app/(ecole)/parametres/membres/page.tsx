@@ -27,7 +27,7 @@ function RoleFields({ roles, cycleIds, cycles }: { roles: Role[]; cycleIds: stri
         </div>
       </fieldset>
       <fieldset>
-        <legend className="label">Cycles suivis (direction du cycle)</legend>
+        <legend className="label">Cycles suivis (direction du cycle, vie scolaire)</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {cycles.map((cycle) => (
             <label key={cycle.id} className="flex items-center gap-2 text-sm">
@@ -35,7 +35,7 @@ function RoleFields({ roles, cycleIds, cycles }: { roles: Role[]; cycleIds: stri
             </label>
           ))}
         </div>
-        <p className="hint">Sans case cochée, une direction de cycle suit tous les cycles. Sans effet pour les autres rôles.</p>
+        <p className="hint">Sans case cochée, la direction de cycle ou la vie scolaire suit tous les cycles. Sans effet pour les autres rôles.</p>
       </fieldset>
     </>
   );
@@ -64,7 +64,7 @@ export default async function MembersPage() {
                     <p className="text-sm text-slate-600">{m.email}</p>
                     <p className="text-sm text-slate-800">
                       {m.roles.map((r) => ROLE_LABELS[r]).join(" · ") || "Aucun rôle"}
-                      {m.roles.includes("direction_cycle") && m.cycleIds.length > 0 ? ` (${m.cycleIds.map(cycleName).join(", ")})` : ""}
+                      {(m.roles.includes("direction_cycle") || m.roles.includes("vie_scolaire")) && m.cycleIds.length > 0 ? ` (${m.cycleIds.map(cycleName).join(", ")})` : ""}
                     </p>
                   </div>
                   <Badge tone={STATUS[m.status].tone} symbol={STATUS[m.status].symbol}>
@@ -100,7 +100,7 @@ export default async function MembersPage() {
       </div>
       <div className="space-y-6">
         <Card title="Autoriser une personne">
-          <ActionForm action={inviteMemberAction} className="space-y-3" resetOnSuccess>
+          <ActionForm action={inviteMemberAction} className="space-y-3">
             <Field label="Adresse Microsoft 365 professionnelle" htmlFor="email" required hint="L'adresse exacte du compte, telle qu'elle sert à la connexion.">
               <input id="email" name="email" type="email" className="input" required />
             </Field>
