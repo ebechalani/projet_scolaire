@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { duplicateProjectAction } from "@/app/actions/archives";
 import { cancelAction, deleteDraftAction, realizeAction, revisionAction } from "@/app/actions/projects";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { ConflictList, MissingList, PeriodList } from "@/components/dossier-alerts";
@@ -124,7 +125,7 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
       </div>
 
       <div className="space-y-6">
-        {access.isTeam && !["refusee", "annulee"].includes(core.status) ? (
+        {access.isTeam && !core.archivedAt && !["refusee", "annulee"].includes(core.status) ? (
           <Card title="Agent du dossier">
             <ul className="space-y-3 text-sm">
               <li>
@@ -211,6 +212,21 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
               <p className="mb-2 text-sm text-slate-700">Un brouillon jamais déposé peut être supprimé par son organisateur.</p>
               <SubmitButton className="btn-danger" confirm="Supprimer définitivement ce brouillon ?">
                 Supprimer le brouillon
+              </SubmitButton>
+            </ActionForm>
+          </Card>
+        ) : null}
+
+        {hasRole(actor, "enseignant") && core.currentVersion > 0 ? (
+          <Card title="Dupliquer ce projet">
+            <ActionForm action={duplicateProjectAction}>
+              <input type="hidden" name="projectId" value={id} />
+              <p className="mb-2 text-sm text-slate-700">
+                Crée un brouillon à votre nom avec le contenu de cette fiche. Les visas, les dates, les tâches terminées, les pièces, les documents, le bilan et les médias ne
+                sont pas repris.
+              </p>
+              <SubmitButton className="btn-secondary" confirm="Créer un nouveau brouillon à partir de cette fiche ?">
+                Dupliquer ce projet
               </SubmitButton>
             </ActionForm>
           </Card>

@@ -28,12 +28,14 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
   const { documents, facts, pieces } = await asActor(actor, async (db) => ({
     documents: await listDocuments(db, actor, id),
     facts: await getDocumentFacts(db, actor, id),
-    pieces: await listAttachments(db, actor, id),
+    // Les comptes rendus de formation se trouvent dans l'onglet « Bilan ».
+    pieces: (await listAttachments(db, actor, id)).filter((p) => p.category === "piece"),
   }));
   const tz = actor.school.timezone;
   const aiEnabled = aiConfig().provider !== "aucun";
   const { core } = dossier.project;
-  const closed = ["refusee", "annulee"].includes(core.status);
+  const archived = core.archivedAt !== null;
+  const closed = archived || ["refusee", "annulee"].includes(core.status);
   const canRemovePieces = dossier.access.isTeam && EDITABLE_STATUSES.includes(core.status);
   const flagged = documents.filter((d) => d.findings.length > 0 || d.needsReview);
 
@@ -133,7 +135,7 @@ export default async function DocumentsPage({ params, searchParams }: { params: 
           )}
         </Card>
 
-        {dossier.access.isTeam ? (
+        {dossier.access.isTeam && !archived ? (
           <Card id="rediger" title="Préparer un document">
             <DocumentComposer projectId={id} projectTitle={core.title} aiEnabled={aiEnabled} />
           </Card>

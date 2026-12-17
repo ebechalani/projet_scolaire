@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { DossierTabs, OpenMarker } from "@/components/dossier-tabs";
-import { StatusBadge } from "@/components/ui";
-import { formatPeriod } from "@/domain/dates";
+import { Alert, StatusBadge } from "@/components/ui";
+import { formatInstant, formatPeriod } from "@/domain/dates";
 import { effectiveEndDate } from "@/domain/fiche";
 import { ACTION_TYPE_LABELS } from "@/domain/referentiel";
 import { loadDossier } from "@/server/dossier";
@@ -10,7 +10,7 @@ import { displayStatus, nextAction } from "@/server/services/projects";
 
 export default async function DossierLayout({ children, params }: { children: ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { dossier } = await loadDossier(id);
+  const { actor, dossier } = await loadDossier(id);
   const { core, fiche, classNames } = dossier.project;
   const step = dossier.current?.step ?? null;
   const next = nextAction(core.status, core.organizerName, step);
@@ -54,8 +54,21 @@ export default async function DossierLayout({ children, params }: { children: Re
           { slug: "validations", label: "Validations" },
           { slug: "documents", label: "Documents" },
           { slug: "taches", label: "Tâches" },
+          { slug: "bilan", label: "Bilan" },
+          // Médiathèque et demandes au service communication : réservées à l'équipe du projet.
+          ...(dossier.access.isTeam ? [{ slug: "communication", label: "Communication" }] : []),
         ]}
       />
+      {core.archivedAt ? (
+        <div className="no-print mb-6">
+          <Alert tone="neutral" title="Dossier archivé">
+            <p>
+              Archivé le {formatInstant(core.archivedAt, actor.school.timezone)}. La fiche, ses versions, ses documents et ses décisions restent consultables ; plus rien
+              n&apos;y est modifiable.
+            </p>
+          </Alert>
+        </div>
+      ) : null}
       {children}
     </>
   );

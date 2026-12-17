@@ -5,6 +5,7 @@ import { DevBanner } from "@/components/public-shell";
 import { ROLE_LABELS } from "@/domain/referentiel";
 import { asActor, hasRole } from "@/server/actor";
 import { getSession, requireActor } from "@/server/auth/session";
+import { canViewCommunication, countPendingRequests } from "@/server/services/communication";
 import { countUnread } from "@/server/services/notifications";
 import { countMyTasks } from "@/server/services/tasks";
 import { canViewVieScolaire, countPendingDisruptions } from "@/server/services/vie-scolaire";
@@ -13,10 +14,12 @@ export default async function SchoolLayout({ children }: { children: ReactNode }
   const actor = await requireActor();
   const session = await getSession();
   const vieScolaire = canViewVieScolaire(actor);
-  const { unread, tasks, disruptions } = await asActor(actor, async (db) => ({
+  const communication = canViewCommunication(actor);
+  const { unread, tasks, disruptions, requests } = await asActor(actor, async (db) => ({
     unread: await countUnread(db, actor),
     tasks: await countMyTasks(db, actor),
     disruptions: vieScolaire ? await countPendingDisruptions(db, actor) : 0,
+    requests: communication ? await countPendingRequests(db, actor) : 0,
   }));
   const several = (session?.memberships.length ?? 0) > 1;
   const links = [
@@ -24,6 +27,10 @@ export default async function SchoolLayout({ children }: { children: ReactNode }
     { href: "/fiches", label: "Fiches action" },
     { href: "/taches", label: tasks.open > 0 ? `Mes tâches (${tasks.open})` : "Mes tâches" },
     ...(vieScolaire ? [{ href: "/vie-scolaire", label: disruptions > 0 ? `Vie scolaire (${disruptions})` : "Vie scolaire" }] : []),
+    ...(communication ? [{ href: "/communication", label: requests > 0 ? `Communication (${requests})` : "Communication" }] : []),
+    { href: "/mediatheque", label: "Médiathèque" },
+    { href: "/statistiques", label: "Statistiques" },
+    { href: "/archives", label: "Archives" },
     { href: "/notifications", label: unread > 0 ? `Notifications (${unread})` : "Notifications" },
     ...(hasRole(actor, "admin") ? [{ href: "/parametres", label: "Paramètres" }] : []),
   ];

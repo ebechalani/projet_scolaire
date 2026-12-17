@@ -27,7 +27,7 @@ export default async function DocumentPage({ params }: { params: Promise<{ id: s
   });
   if (!data) notFound();
   const { document, facts } = data;
-  const canEdit = dossier.access.isTeam;
+  const canEdit = dossier.access.isTeam && dossier.project.core.archivedAt === null;
   const aiEnabled = aiConfig().provider !== "aucun";
   const exportBase = `/api/fiches/${id}/documents/${docId}/export`;
 

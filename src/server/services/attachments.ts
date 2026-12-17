@@ -6,6 +6,7 @@ import type { Actor } from "../actor";
 import type { Db } from "../db";
 import { introuvable, invalide, refuse } from "../errors";
 import { EDITABLE_STATUSES, loadVisibleProject, logEvent } from "./projects";
+import { ATTACHMENT_CATEGORIES, type AttachmentCategory } from "@/domain/referentiel";
 
 /** 4 Mo par fichier : compatible avec la limite d'envoi des hébergeurs sans serveur. */
 export const ATTACHMENT_MAX_BYTES = 4 * 1024 * 1024;
@@ -43,6 +44,7 @@ export type AttachmentItem = {
   mime: string;
   sizeBytes: number;
   sha256: string;
+  category: AttachmentCategory;
   uploadedByName: string;
   uploadedAt: Date;
 };
@@ -67,10 +69,11 @@ export async function listAttachments(db: Db, actor: Actor, projectId: string): 
     mime: string;
     size_bytes: number;
     sha256: string;
+    category: AttachmentCategory;
     uploaded_by_name: string;
     uploaded_at: Date;
   }>(
-    `select id, label, filename, mime, size_bytes, sha256, uploaded_by_name, uploaded_at
+    `select id, label, filename, mime, size_bytes, sha256, category, uploaded_by_name, uploaded_at
        from attachments where school_id = $1 and project_id = $2 order by uploaded_at`,
     [actor.schoolId, projectId],
   );
@@ -81,6 +84,7 @@ export async function listAttachments(db: Db, actor: Actor, projectId: string): 
     mime: r.mime,
     sizeBytes: r.size_bytes,
     sha256: r.sha256,
+    category: r.category,
     uploadedByName: r.uploaded_by_name,
     uploadedAt: r.uploaded_at,
   }));
@@ -90,8 +94,11 @@ export async function addAttachment(
   db: Db,
   actor: Actor,
   projectId: string,
-  input: { filename: string; data: Buffer; label?: string },
+  input: { filename: string; data: Buffer; label?: string; category?: string },
 ): Promise<string> {
+  const category = (ATTACHMENT_CATEGORIES as readonly string[]).includes(input.category ?? "piece")
+    ? ((input.category ?? "piece") as AttachmentCategory)
+    : "piece";
   const { project, access } = await loadVisibleProject(db, actor, projectId, { lock: true });
   if (!access.isTeam) throw refuse("Seule l'équipe du projet peut joindre une pièce au dossier.");
   if (["refusee", "annulee"].includes(project.core.status)) throw refuse("Ce dossier est clos : aucune pièce ne peut y être ajoutée.");
@@ -115,11 +122,14 @@ export async function addAttachment(
 
   const label = (input.label ?? "").trim().slice(0, 200);
   const row = await db.one<{ id: string }>(
-    `insert into attachments (school_id, project_id, label, filename, mime, size_bytes, sha256, data, uploaded_by, uploaded_by_name)
-     values ($1, $2, nullif($3, ''), $4, $5, $6, $7, $8, $9, $10) returning id`,
-    [actor.schoolId, projectId, label, filename, type.mime, input.data.length, sha256, input.data, actor.memberId, actor.displayName],
+    `insert into attachments (school_id, project_id, label, filename, mime, size_bytes, sha256, data, uploaded_by, uploaded_by_name, category)
+     values ($1, $2, nullif($3, ''), $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+    [actor.schoolId, projectId, label, filename, type.mime, input.data.length, sha256, input.data, actor.memberId, actor.displayName, category],
   );
-  await logEvent(db, actor, projectId, { kind: "piece", message: `Pièce jointe au dossier : ${label || filename}.` });
+  await logEvent(db, actor, projectId, {
+    kind: "piece",
+    message: category === "compte_rendu_formation" ? `Compte rendu de formation joint au bilan : ${label || filename}.` : `Pièce jointe au dossier : ${label || filename}.`,
+  });
   return row.id;
 }
 
@@ -147,7 +157,14 @@ export async function getAttachment(
 export async function deleteAttachment(db: Db, actor: Actor, projectId: string, attachmentId: string): Promise<void> {
   const { project, access } = await loadVisibleProject(db, actor, projectId, { lock: true });
   if (!access.isTeam) throw refuse("Seule l'équipe du projet peut retirer une pièce.");
-  if (!EDITABLE_STATUSES.includes(project.core.status)) {
+  if (!/^[0-9a-f-]{36}$/i.test(attachmentId)) throw introuvable("Pièce introuvable.");
+  // Un compte rendu de formation relève du bilan : il n'est pas examiné par le circuit.
+  const target = await db.maybeOne<{ category: AttachmentCategory }>(
+    "select category from attachments where school_id = $1 and project_id = $2 and id = $3",
+    [actor.schoolId, projectId, attachmentId],
+  );
+  if (!target) throw introuvable("Pièce introuvable.");
+  if (target.category === "piece" && !EDITABLE_STATUSES.includes(project.core.status)) {
     throw refuse("La fiche est déposée : ses pièces font partie du dossier examiné et ne peuvent plus être retirées.");
   }
   const rows = await db.query<{ filename: string; label: string | null }>(

@@ -451,3 +451,152 @@ test("scénario 1 : inscription, refus d'accès avant approbation, puis approbat
   await expect(tarek.getByText("Circuit par défaut").first()).toBeVisible();
   await expect(tarek.getByText(/Sortie à partir de/)).toHaveCount(0);
 });
+
+test("troisième lot : bilan, médiathèque privée, communication, statistiques, archives et duplication", async ({ browser }) => {
+  const ACTION = "Nettoyage du littoral et tri des déchets";
+  // Image fictive d'un pixel : aucun fichier réel n'est utilisé.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+
+  // ── Karim retrouve l'action réalisée dans les archives et complète son bilan ─
+  const karim = await enter(browser, "Karim Haddad");
+  await karim.getByRole("link", { name: "Archives", exact: true }).click();
+  await karim.getByLabel("Mots-clés").fill("plastiques littoral");
+  await karim.getByRole("button", { name: "Rechercher" }).click();
+  await expect(karim.getByText("1 dossier pour cette recherche")).toBeVisible();
+  await karim.getByRole("link", { name: ACTION }).click();
+  await karim.waitForURL(/\/fiches\/[0-9a-f-]{36}$/);
+  const littoral = karim.url();
+  await karim.getByRole("link", { name: "Bilan", exact: true }).click();
+  await expect(karim.getByLabel("Nombre d'élèves ayant participé")).toHaveValue("25");
+  await karim.getByLabel("Nombre d'élèves ayant participé").fill("26");
+  await karim.getByRole("button", { name: "Enregistrer le bilan" }).click();
+  await expect(karim.getByText("Bilan enregistré.")).toBeVisible();
+
+  // ── Médiathèque : dépôt privé, puis déclaration explicite des droits ─────────
+  await karim.getByRole("link", { name: "Communication", exact: true }).click();
+  await expect(karim.getByText(/privés par défaut/)).toBeVisible();
+  await karim.locator('input[type="file"][name="file"]').setInputFiles({ name: "affiche-du-releve.png", mimeType: "image/png", buffer: png });
+  await karim.getByRole("button", { name: "Déposer dans la médiathèque" }).click();
+  await expect(karim.getByText(/Média déposé\. Il est privé/)).toBeVisible();
+  const card = karim.locator("li", { has: karim.getByRole("link", { name: "affiche-du-releve.png" }) }).first();
+  await expect(card).toContainText("Privé");
+  const newMedia = (await card.locator("img").getAttribute("src"))!.split("?")[0];
+  const privateMedia = (await karim.locator("li", { has: karim.getByRole("link", { name: "groupe-sur-la-plage.png" }) }).first().locator("img").getAttribute("src"))!.split("?")[0];
+
+  await card.getByText("Droits de diffusion", { exact: true }).click();
+  await card.getByLabel("Site de l'établissement", { exact: true }).check();
+  await card.getByLabel(/Aucun élève n'est reconnaissable/).check();
+  // Sans la confirmation explicite, rien n'est autorisé.
+  await card.getByRole("button", { name: "Enregistrer les droits" }).click();
+  await expect(card.getByRole("alert")).toContainText("Cochez la confirmation");
+  await card.getByLabel(/Je confirme avoir vérifié les droits/).check();
+  await card.getByRole("button", { name: "Enregistrer les droits" }).click();
+  await expect(card).toContainText("Diffusion autorisée");
+
+  // ── Demande au service communication, avec le seul média autorisé ────────────
+  const form = karim.locator("form", { has: karim.getByRole("button", { name: "Adresser la demande au service communication" }) });
+  await form.getByLabel("Titre").fill("Affiche du relevé pour le site");
+  await form.getByLabel("Texte proposé").fill("Les 3e A présentent le relevé des déchets ramassés sur la plage.");
+  await form.getByRole("group", { name: "Canaux souhaités" }).getByLabel("Site de l'établissement", { exact: true }).check();
+  await expect(form.getByRole("checkbox", { name: /groupe-sur-la-plage\.png/ })).toBeDisabled();
+  await form.getByRole("checkbox", { name: /affiche-du-releve\.png/ }).check();
+  await form.getByRole("button", { name: "Adresser la demande au service communication" }).click();
+  await expect(karim.getByText("Demande adressée au service communication.")).toBeVisible();
+
+  // ── Le service communication : calendrier éditorial, contrôle des droits ─────
+  const jad = await enter(browser, "Jad Tabet");
+  await jad.getByRole("link", { name: /^Communication \(2\)/ }).click();
+  await expect(jad.getByRole("heading", { name: "Calendrier éditorial" })).toBeVisible();
+  await jad.getByRole("link", { name: "Affiche du relevé pour le site" }).click();
+  await expect(jad.getByText("Les 3e A présentent le relevé des déchets ramassés sur la plage.")).toBeVisible();
+  await expect(jad.getByRole("link", { name: "affiche-du-releve.png" })).toBeVisible();
+  await jad.getByLabel("Site de l'établissement", { exact: true }).check();
+  await jad.getByRole("button", { name: "Indiquer la publication" }).click();
+  await expect(jad.getByText(/Cochez le contrôle des droits/)).toBeVisible();
+  await jad.getByLabel(/J'ai contrôlé les droits de diffusion/).check();
+  await jad.getByRole("button", { name: "Indiquer la publication" }).click();
+  await expect(jad.getByText(/Publication indiquée par Jad Tabet/)).toBeVisible();
+  // Il reçoit le média autorisé, pas le média privé, ni le dossier.
+  expect((await jad.request.get(newMedia)).status()).toBe(200);
+  expect((await jad.request.get(privateMedia)).status()).toBe(404);
+  expect((await jad.request.get(littoral, { maxRedirects: 0 })).status()).toBe(404);
+  expect((await jad.request.get(`${littoral}/communication`, { maxRedirects: 0 })).status()).toBe(404);
+  await jad.getByRole("link", { name: "Médiathèque", exact: true }).click();
+  await expect(jad.getByRole("link", { name: "affiche-du-releve.png" })).toBeVisible();
+  await expect(jad.getByText("groupe-sur-la-plage.png")).toHaveCount(0);
+
+  // ── Statistiques : l'action à deux enseignants compte une fois ───────────────
+  await karim.getByRole("link", { name: "Statistiques", exact: true }).click();
+  await expect(karim.getByRole("heading", { name: "Statistiques" })).toBeVisible();
+  // Filtre sur l'ODD 14, propre à cette action : le contrôle ne dépend pas des autres fiches de Karim.
+  await karim.getByText(/^Filtres/).click();
+  await karim.getByLabel("ODD").selectOption("14");
+  await karim.getByRole("button", { name: "Appliquer les filtres" }).click();
+  await karim.waitForURL(/odd=14/);
+  const totals = karim.getByRole("region", { name: "Totaux" }).locator("> div");
+  await expect(totals.nth(0)).toContainText("Actions proposées");
+  await expect(totals.nth(0).locator("p").nth(1)).toHaveText("1");
+  await expect(totals.nth(2)).toContainText("Actions réalisées");
+  await expect(totals.nth(2).locator("p").nth(1)).toHaveText("1");
+  // Chaque enseignant a sa ligne, le total général reste à une action.
+  await expect(karim.getByRole("row", { name: "Karim Haddad 1 1 1", exact: true })).toBeVisible();
+  await expect(karim.getByRole("row", { name: "Léa Martin 1 1 1", exact: true })).toBeVisible();
+  const csvUrl = (await karim.getByRole("link", { name: /Exporter le détail/ }).getAttribute("href"))!;
+  const csv = await karim.request.get(csvUrl);
+  expect(csv.status()).toBe(200);
+  expect(csv.headers()["content-type"]).toContain("text/csv");
+  const csvText = (await csv.body()).toString("utf8");
+  expect(csvText.split("\r\n").filter((line) => line.includes(ACTION))).toHaveLength(1);
+  const reportHref = (await karim.getByRole("link", { name: /^Bilan annuel/ }).getAttribute("href"))!;
+  await karim.goto(reportHref);
+  await expect(karim.getByRole("heading", { name: /Bilan annuel des actions/ })).toBeVisible();
+  await expect(karim.getByText(/à la charge de l'établissement/)).toBeVisible();
+  const yearA = new URL(reportHref, "http://localhost").searchParams.get("annee")!;
+  for (const format of ["docx", "pdf"]) {
+    expect((await karim.request.get(`/api/statistiques/bilan-annuel?annee=${yearA}&format=${format}`)).status()).toBe(200);
+  }
+
+  // ── Isolation : l'école B ne retrouve rien, même par lien direct ─────────────
+  const sarah = await enter(browser, "Sarah Mansour");
+  const csvB = (await (await sarah.request.get("/api/statistiques/export")).body()).toString("utf8");
+  expect(csvB).not.toContain("littoral");
+  expect(csvB).not.toContain("Karim Haddad");
+  for (const url of [newMedia, privateMedia, `${newMedia}?apercu=1`, `/api/statistiques/bilan-annuel?annee=${yearA}&format=pdf`, littoral, `${littoral}/bilan`, `${littoral}/communication`]) {
+    expect((await sarah.request.get(url, { maxRedirects: 0 })).status(), `Sarah Mansour sur ${url}`).toBe(404);
+  }
+  await sarah.goto("/archives?q=littoral");
+  await expect(sarah.getByText(/Aucun dossier clos ou archivé ne correspond/)).toBeVisible();
+  await sarah.goto(`/statistiques?annee=${yearA}`);
+  await expect(sarah.getByText(/Aucune fiche déposée/)).toBeVisible();
+
+  // ── Duplication : un brouillon sans dates ni visas ───────────────────────────
+  await karim.goto("/archives?q=littoral");
+  karim.once("dialog", (dialog) => dialog.accept());
+  await karim.getByRole("button", { name: "Dupliquer" }).click();
+  await karim.waitForURL(/\/fiches\/[0-9a-f-]{36}\/fiche/);
+  expect(karim.url()).not.toContain(littoral.split("/").pop()!);
+  await expect(karim.locator("#f-title")).toHaveValue(`${ACTION} (copie)`);
+  await rubrique(karim, /Quoi \?/).click();
+  await expect(karim.locator("#f-startDate")).toHaveValue("");
+  await expect(karim.locator("#f-location")).toHaveValue("Plage publique");
+  await karim.goto(karim.url().replace(/\/fiche$/, "/validations"));
+  await expect(karim.getByText("Visa accordé")).toHaveCount(0);
+
+  // ── Archivage par année : réservé à l'administratrice, dossier en lecture seule ─
+  const nadine = await enter(browser, "Nadine Khoury");
+  await nadine.goto("/parametres/annees");
+  nadine.once("dialog", (dialog) => dialog.accept());
+  await nadine.getByRole("button", { name: "Archiver les dossiers clos" }).first().click();
+  // La ligne de l'année se met à jour : plus rien à archiver, et l'opération reste réversible.
+  await expect(nadine.getByText(/0 clos à archiver · 1 archivé/)).toBeVisible();
+  await expect(nadine.getByRole("button", { name: "Désarchiver" })).toBeVisible();
+  await karim.goto("/fiches?vue=toutes");
+  await expect(karim.getByRole("link", { name: ACTION, exact: true })).toHaveCount(0);
+  await karim.goto(littoral);
+  await expect(karim.getByText("Dossier archivé")).toBeVisible();
+  await karim.goto(`${littoral}/bilan`);
+  await expect(karim.getByRole("button", { name: "Enregistrer le bilan" })).toHaveCount(0);
+  await expect(karim.getByText("26 (prévu : 27)")).toBeVisible();
+  await karim.goto("/archives?q=littoral");
+  await expect(karim.getByText("Archivé", { exact: true })).toBeVisible();
+});

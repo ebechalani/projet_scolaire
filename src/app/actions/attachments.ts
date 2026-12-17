@@ -16,8 +16,9 @@ export async function addAttachmentAction(_state: ActionState, form: FormData): 
     // Contrôle avant lecture : un fichier trop lourd n'est jamais chargé en mémoire.
     if (file.size > ATTACHMENT_MAX_BYTES) throw invalide("Le fichier dépasse 4 Mo.");
     const data = Buffer.from(await file.arrayBuffer());
-    await asActor(actor, (db) => addAttachment(db, actor, projectId, { filename: file.name, data, label: text(form, "label") }));
-    return "Pièce jointe au dossier.";
+    const category = text(form, "category");
+    await asActor(actor, (db) => addAttachment(db, actor, projectId, { filename: file.name, data, label: text(form, "label"), category }));
+    return category === "compte_rendu_formation" ? "Compte rendu joint au bilan." : "Pièce jointe au dossier.";
   });
   revalidatePath(`/fiches/${projectId}`, "layout");
   return result;

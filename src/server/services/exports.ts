@@ -11,9 +11,10 @@ import { listAttachments } from "./attachments";
 import { getDocument } from "./documents";
 import { displayStatus } from "./projects";
 import { getLogo, getSchoolSettings } from "./referentials";
+import { getAnnualReport } from "./stats";
 import { getDossier, seesFinanceNotes } from "./workflow";
 import { formatInstant, todayIn } from "@/domain/dates";
-import { buildDocumentExport, buildFicheExport, type ExportDocument, type ExportSchool } from "@/domain/export";
+import { buildDocumentExport, buildFicheExport, buildReportExport, type ExportDocument, type ExportSchool } from "@/domain/export";
 
 export const EXPORT_FORMATS = ["docx", "pdf"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
@@ -88,6 +89,19 @@ export async function prepareFicheExport(db: Db, actor: Actor, projectId: string
       visas,
       pieces: pieces.map((p) => (p.label ? `${p.label} (${p.filename})` : p.filename)),
     }),
+    logo,
+    partnerLogo,
+  };
+}
+
+/** Bilan annuel rédigé à partir des statistiques de la personne (même périmètre qu'à l'écran). */
+export async function prepareAnnualReportExport(db: Db, actor: Actor, yearId: string): Promise<PreparedExport | null> {
+  const today = todayIn(actor.school.timezone);
+  const view = await getAnnualReport(db, actor, yearId, today);
+  if (!view) return null;
+  const { school, logo, partnerLogo } = await header(db, actor);
+  return {
+    doc: buildReportExport({ school, title: view.report.title, sections: view.report.sections, note: view.report.note, today }),
     logo,
     partnerLogo,
   };

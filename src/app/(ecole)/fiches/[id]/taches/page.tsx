@@ -19,7 +19,7 @@ export default async function TasksPage({ params, searchParams }: { params: Prom
     templates: await listTaskTemplates(db, actor, { activeOnly: true }),
   }));
   const { tasks, progress, canManage } = data;
-  const closed = ["refusee", "annulee"].includes(dossier.project.core.status);
+  const closed = dossier.project.core.archivedAt !== null || ["refusee", "annulee"].includes(dossier.project.core.status);
   const members = directory.map((m) => ({ id: m.id, label: `${m.displayName} — ${m.roles.map((r) => ROLE_LABELS[r]).join(", ")}`, roles: m.roles }));
   const open = tasks.filter((t) => t.status !== "terminee");
   const done = tasks.filter((t) => t.status === "terminee");

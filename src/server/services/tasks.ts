@@ -6,7 +6,7 @@ import type { Db } from "../db";
 import { introuvable, invalide, refuse } from "../errors";
 import { generateTasks, type AiProvider } from "../ai";
 import { notify } from "./notifications";
-import { loadVisibleProject, logEvent } from "./projects";
+import { ARCHIVED_MESSAGE, loadVisibleProject, logEvent } from "./projects";
 import { formatDateLong, formatPeriod, isIsoDate, normalizeTime, todayIn } from "@/domain/dates";
 import {
   allowedTransitions,
@@ -141,14 +141,14 @@ export async function listProjectTasks(
   actor: Actor,
   projectId: string,
 ): Promise<{ tasks: TaskItem[]; progress: TaskProgress; canManage: boolean }> {
-  const { access } = await loadVisibleProject(db, actor, projectId);
+  const { project, access } = await loadVisibleProject(db, actor, projectId);
   const rows = await db.query<TaskRow>(`${TASK_SELECT} and t.project_id = $3 order by t.sort, t.created_at`, [
     actor.schoolId,
     actor.memberId,
     projectId,
   ]);
   const tasks = await toItems(db, actor, rows);
-  return { tasks, progress: taskProgress(tasks, todayIn(actor.school.timezone)), canManage: access.isTeam };
+  return { tasks, progress: taskProgress(tasks, todayIn(actor.school.timezone)), canManage: access.isTeam && project.core.archivedAt === null };
 }
 
 export type MyTask = TaskItem & { projectPeriod: string; canOpenProject: boolean };
@@ -293,6 +293,10 @@ async function loadTask(db: Db, actor: Actor, taskId: string, lock = false): Pro
     taskId,
   ]);
   if (!row) throw introuvable("Tâche introuvable.");
+  if (lock) {
+    const archived = await db.maybeOne("select 1 from projects where id = $1 and archived_at is not null", [row.project_id]);
+    if (archived) throw refuse(ARCHIVED_MESSAGE);
+  }
   const who = capabilities(actor, row);
   if (!who.manager && !who.assignee && !who.validator) {
     // Ni équipe, ni responsable, ni validateur : il faut au moins pouvoir ouvrir le dossier.
@@ -373,7 +377,7 @@ export async function setTaskStatus(db: Db, actor: Actor, taskId: string, status
 }
 
 export async function addTaskComment(db: Db, actor: Actor, taskId: string, body: string): Promise<void> {
-  const { row, who } = await loadTask(db, actor, taskId);
+  const { row, who } = await loadTask(db, actor, taskId, true);
   if (!who.manager && !who.assignee && !who.validator) {
     throw refuse("Seuls l'équipe du projet, le responsable et le validateur peuvent commenter cette tâche.");
   }

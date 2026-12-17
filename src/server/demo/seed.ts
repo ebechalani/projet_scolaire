@@ -4,17 +4,23 @@ import { withDb } from "../db";
 import type { VerifiedProfile } from "../auth/identity";
 import { submitSchoolRequest } from "../services/schools";
 import { asActor } from "../actor";
+import { createRequest } from "../services/communication";
+import { addMedia, setMediaRights } from "../services/media";
 import { savePeriod } from "../services/periods";
+import { saveReview } from "../services/reviews";
+import { markRealized } from "../services/workflow";
 import { createTask, saveTaskTemplate } from "../services/tasks";
 import { saveRule } from "../services/workflow-config";
 import {
   actorOf,
   buildSchool,
   decideAs,
+  demoPng,
   draftFiche,
   installDemoRulesA,
   signInAs,
   submitAs,
+  validateFully,
   type SchoolKit,
 } from "./builder";
 import { DEMO_IDENTITIES, type DemoIdentity } from "./identities";
@@ -73,6 +79,7 @@ export async function buildDemoWorld(
       { profile: p("a-finance"), roles: ["finance"] },
       { profile: p("a-chef"), roles: ["chef_etablissement"] },
       { profile: p("a-vie-scolaire"), roles: ["vie_scolaire"] },
+      { profile: p("a-communication"), roles: ["communication"] },
     ],
   });
   await installDemoRulesA(a);
@@ -238,6 +245,85 @@ export async function addLot2Demo(world: DemoWorld): Promise<{ atelier: string }
   return { atelier };
 }
 
+/**
+ * Données du troisième lot pour l'école A : une action réalisée portée par deux
+ * enseignants, son bilan, deux médias (un autorisé, un privé) et une demande
+ * adressée au service communication.
+ */
+export async function addLot3Demo(world: DemoWorld): Promise<{ littoral: string; requestId: string; publicMediaId: string; privateMediaId: string }> {
+  const { a, profiles } = world;
+  const karim = await actorOf(profiles["a-enseignant"], a.schoolId);
+  const lea = await actorOf(profiles["a-enseignante2"], a.schoolId);
+  const littoral = await draftFiche(karim, {
+    title: "Nettoyage du littoral et tri des déchets",
+    actionType: "sortie",
+    nature: "citoyenne",
+    schoolYearId: a.yearId,
+    coorganizerIds: [lea.memberId],
+    disciplineIds: [a.items["discipline:Sciences de la vie et de la Terre"], a.items["discipline:Histoire-géographie"]],
+    axisIds: [a.items["axe:Citoyenneté et vivre-ensemble"]],
+    odd: [12, 14],
+    objectifs: "Observer les déchets présents sur une plage, les trier et comprendre leur effet sur la vie marine.",
+    classIds: [a.classes["3e A"]],
+    headcount: 27,
+    description: "Matinée de ramassage et de tri sur la plage publique, suivie d'un relevé par catégorie de déchets.",
+    location: "Plage publique",
+    startDate: "2026-11-19",
+    startTime: "08:00",
+    endTime: "12:30",
+    transport: "Départ en bus",
+    meetingPoint: "Devant l'établissement",
+    communication: "Un article pour le site de l'établissement, avec une photo du relevé (sans élève reconnaissable).",
+    budgetStatus: "chiffre",
+    budgetLines: [
+      { label: "Transport en bus", amount: 150, currency: "USD", basis: "global", payer: "etablissement" },
+      { label: "Gants et sacs de tri", amount: 5, currency: "USD", basis: "par_eleve", payer: "familles" },
+    ],
+  });
+  await submitAs(karim, littoral);
+  await validateFully(
+    [
+      await actorOf(profiles["a-direction"], a.schoolId),
+      await actorOf(profiles["a-finance"], a.schoolId),
+      await actorOf(profiles["a-chef"], a.schoolId),
+    ],
+    littoral,
+  );
+  const ids = await asActor(karim, async (db) => {
+    await markRealized(db, karim, littoral);
+    await saveReview(db, karim, littoral, {
+      participants: 25,
+      indicatorLabel: "Masse de déchets triés",
+      indicatorTarget: "30 kg",
+      indicatorResult: "41 kg",
+      observations: "Les élèves ont été surpris par la part des plastiques à usage unique. Le relevé par catégorie a bien fonctionné en groupes de quatre.",
+      improvements: "Prévoir des pinces de ramassage et une balance supplémentaire. Associer la classe de 4e l'an prochain.",
+    });
+    const publicMediaId = await addMedia(db, karim, littoral, {
+      filename: "releve-des-dechets.png",
+      data: demoPng([14, 116, 144]),
+      kind: "photo",
+      caption: "Tableau du relevé par catégorie de déchets (image fictive, aucun élève).",
+    });
+    const privateMediaId = await addMedia(db, karim, littoral, {
+      filename: "groupe-sur-la-plage.png",
+      data: demoPng([202, 138, 4]),
+      kind: "photo",
+      caption: "Photo de groupe (image fictive) : autorisations non vérifiées, reste privée.",
+    });
+    await setMediaRights(db, karim, littoral, publicMediaId, { channels: ["site", "lettre"], basis: "sans_eleve", confirmed: true });
+    const requestId = await createRequest(db, karim, littoral, {
+      title: "Article : les 3e A ont nettoyé le littoral",
+      body: "Jeudi 19 novembre, les élèves de 3e A ont ramassé et trié 41 kg de déchets sur la plage publique, avec leurs professeurs de SVT et d'histoire-géographie. Le relevé montre une majorité de plastiques à usage unique.",
+      channels: ["site", "lettre"],
+      dueDate: "2027-01-15",
+      mediaIds: [publicMediaId],
+    });
+    return { requestId, publicMediaId, privateMediaId };
+  });
+  return { littoral, ...ids };
+}
+
 /** Jeu complet pour la démonstration manuelle (sans effet s'il est déjà installé). */
 export async function seedDemo(): Promise<"installe" | "deja_present"> {
   const already = await withDb({ system: true }, (db) =>
@@ -248,6 +334,7 @@ export async function seedDemo(): Promise<"installe" | "deja_present"> {
   const world = await buildDemoWorld();
   await addDemoProjects(world);
   await addLot2Demo(world);
+  await addLot3Demo(world);
 
   const karim = await actorOf(world.profiles["a-enseignant"], world.a.schoolId);
   await draftFiche(karim, {

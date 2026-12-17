@@ -2,6 +2,7 @@
 // l'application (aucune écriture directe en base). Utilisé par le jeu de
 // démonstration et par les tests automatisés.
 
+import { deflateSync } from "node:zlib";
 import { asActor, type Actor, type Identity } from "../actor";
 import { resolveSession, selectActiveSchool, signIn, type VerifiedProfile } from "../auth/identity";
 import { inviteMember } from "../services/members";
@@ -190,4 +191,77 @@ export async function decideAs(
       comment,
     }),
   );
+}
+
+/** Fait passer la fiche par toutes les étapes de son circuit, avec les personnes fournies. */
+export async function validateFully(validators: Actor[], projectId: string): Promise<void> {
+  for (let guard = 0; guard < 6; guard++) {
+    const dossier = await asActor(validators[0], (db) => getDossier(db, validators[0], projectId)).catch(() => null);
+    let decided = false;
+    for (const validator of validators) {
+      try {
+        await decideAs(validator, projectId, "valider", "Accord.");
+        decided = true;
+        break;
+      } catch {
+        // Cette personne n'est pas le destinataire de l'étape en cours : on essaie la suivante.
+      }
+    }
+    if (!decided) {
+      if (dossier?.project.core.status === "validee") return;
+      break;
+    }
+  }
+  const check = await asActor(validators[0], (db) => getDossier(db, validators[0], projectId)).catch(() => null);
+  if (check && check.project.core.status !== "validee") throw new Error("La fiche de démonstration n'a pas pu être validée.");
+}
+
+function crc32(data: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, crc]);
+}
+
+/**
+ * Image PNG fictive (aplat de couleur avec une bande), générée sur place : le
+ * jeu de démonstration ne contient aucune photo réelle. `extraChunks` sert aux
+ * tests du retrait des métadonnées.
+ */
+export function demoPng(rgb: [number, number, number], extraChunks: { type: string; data: Buffer }[] = [], size = 96): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header[8] = 8; // profondeur
+  header[9] = 2; // couleurs RVB
+  const rows: Buffer[] = [];
+  for (let y = 0; y < size; y++) {
+    const row = Buffer.alloc(1 + size * 3);
+    const band = y > size * 0.62;
+    for (let x = 0; x < size; x++) {
+      const shade = band ? 0.55 : 1;
+      row[1 + x * 3] = Math.round(rgb[0] * shade);
+      row[2 + x * 3] = Math.round(rgb[1] * shade);
+      row[3 + x * 3] = Math.round(rgb[2] * shade);
+    }
+    rows.push(row);
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", header),
+    ...extraChunks.map((c) => pngChunk(c.type, c.data)),
+    pngChunk("IDAT", deflateSync(Buffer.concat(rows))),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
 }

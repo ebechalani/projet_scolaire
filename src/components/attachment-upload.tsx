@@ -5,11 +5,26 @@ import { addAttachmentAction } from "@/app/actions/attachments";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 
 /** Ajout d'une pièce : le poids est contrôlé avant l'envoi, puis de nouveau par le serveur. */
-export function AttachmentUpload({ projectId, maxBytes, extensions }: { projectId: string; maxBytes: number; extensions: string[] }) {
+export function AttachmentUpload({
+  projectId,
+  maxBytes,
+  extensions,
+  category = "piece",
+  placeholder = "Devis du transporteur, programme du musée…",
+  submitLabel = "Joindre au dossier",
+}: {
+  projectId: string;
+  maxBytes: number;
+  extensions: string[];
+  category?: "piece" | "compte_rendu_formation";
+  placeholder?: string;
+  submitLabel?: string;
+}) {
   const [tooBig, setTooBig] = useState(false);
   return (
     <ActionForm action={addAttachmentAction} className="space-y-3">
       <input type="hidden" name="projectId" value={projectId} />
+      <input type="hidden" name="category" value={category} />
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block">
           <span className="label">Fichier</span>
@@ -24,7 +39,7 @@ export function AttachmentUpload({ projectId, maxBytes, extensions }: { projectI
         </label>
         <label className="block">
           <span className="label">Intitulé (facultatif)</span>
-          <input name="label" className="input" maxLength={200} placeholder="Devis du transporteur, programme du musée…" />
+          <input name="label" className="input" maxLength={200} placeholder={placeholder} />
         </label>
       </div>
       <p className="hint">
@@ -36,7 +51,7 @@ export function AttachmentUpload({ projectId, maxBytes, extensions }: { projectI
           <strong>Erreur — </strong>Ce fichier dépasse la taille autorisée : il ne sera pas envoyé.
         </p>
       ) : (
-        <SubmitButton className="btn-secondary">Joindre au dossier</SubmitButton>
+        <SubmitButton className="btn-secondary">{submitLabel}</SubmitButton>
       )}
     </ActionForm>
   );

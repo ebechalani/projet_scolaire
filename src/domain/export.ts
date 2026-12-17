@@ -83,6 +83,30 @@ export function buildDocumentExport(input: {
   };
 }
 
+/** Bilan annuel : titres de rubrique et paragraphes, suivis de la note de méthode. */
+export function buildReportExport(input: {
+  school: ExportSchool;
+  title: string;
+  sections: { heading: string; paragraphs: string[] }[];
+  note: string;
+  today: string;
+}): ExportDocument {
+  return {
+    school: input.school,
+    title: input.title,
+    draftNotice: null,
+    dateLine: `Le ${formatDateLong(input.today)}`,
+    blocks: [
+      ...input.sections.flatMap((section): ExportBlock[] => [
+        { type: "heading", text: section.heading },
+        ...section.paragraphs.map((text): ExportBlock => ({ type: "paragraph", text })),
+      ]),
+      { type: "note", text: input.note },
+    ],
+    fileName: exportFileName(input.title),
+  };
+}
+
 export type ExportVisa = {
   label: string;
   status: StepStatus;

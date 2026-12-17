@@ -6,6 +6,7 @@ import { hasRole, requireRole, type Actor } from "../actor";
 import { withDb, type Db } from "../db";
 import { appUrl, emailConfig } from "../env";
 import { notifyOverdueTasks } from "./tasks";
+import { notifyOverdueRequests } from "./communication";
 import { todayIn } from "@/domain/dates";
 
 export type EmailMessage = { to: string; subject: string; text: string; html: string };
@@ -164,7 +165,7 @@ export async function sendPendingEmails(
 
 const dailyDone = new Map<string, string>();
 
-/** Une fois par jour et par établissement : signalement des tâches en retard. */
+/** Une fois par jour et par établissement : tâches et demandes de communication en retard. */
 export async function runDailyJobs(schoolId: string, timezone: string): Promise<boolean> {
   const today = todayIn(timezone);
   if (dailyDone.get(schoolId) === today) return false;
@@ -175,6 +176,7 @@ export async function runDailyJobs(schoolId: string, timezone: string): Promise<
     );
     if (claimed.length === 0) return false;
     await notifyOverdueTasks(db, schoolId, today);
+    await notifyOverdueRequests(db, schoolId, today);
     return true;
   });
   dailyDone.set(schoolId, today);
