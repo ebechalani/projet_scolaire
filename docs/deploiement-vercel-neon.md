@@ -52,9 +52,11 @@ Vercel publiera ce qui se trouve sur cette branche.
 
 ## 3. Créer la base sur Neon
 
-1. Créez un compte sur Neon, puis un projet.
-2. **Version de PostgreSQL : 16.** C'est la version avec laquelle l'application
-   a été testée.
+1. Créez un compte sur Neon, puis un projet. Si votre compte Neon est géré par
+   Vercel, voyez l'encadré ci-dessous.
+2. **Version de PostgreSQL : 16** si le choix est proposé. C'est la version avec
+   laquelle l'application a été testée ; elle n'a pas été essayée avec une
+   version plus récente.
 3. **Région : Europe (Francfort)**, sur AWS. L'application est configurée pour
    s'exécuter dans la même région (`fra1` dans `vercel.json`) ; les garder
    proches évite des lenteurs.
@@ -62,6 +64,24 @@ Vercel publiera ce qui se trouve sur cette branche.
 
 Neon crée un compte propriétaire (en général `neondb_owner`). Il servira
 uniquement aux mises à jour de la base, jamais à l'application.
+
+> **Si votre compte Neon est géré par Vercel** (l'en-tête de la console affiche
+> « Neon × Vercel » et le bouton « New project » est grisé), la base se crée
+> depuis Vercel :
+>
+> 1. Dans Vercel, onglet **Storage → Create Database → Neon**.
+> 2. Choisissez la région de **Francfort** et l'offre gratuite, puis créez la
+>    base. Elle apparaît ensuite dans la console Neon (« Open in Neon »).
+> 3. **Ne la reliez pas au projet Vercel de l'application** (« Connect
+>    Project »). Cette liaison ajouterait d'elle-même une variable
+>    `DATABASE_URL` désignant le compte propriétaire, pour tous les
+>    environnements ; le déploiement la refuserait. Les deux adresses se
+>    saisissent à la main à l'étape 6.
+> 4. Si la liaison a déjà été faite : retirez-la, ou refaites-la avec un préfixe
+>    personnalisé (par exemple `NEON`) et pour « Production » seulement, afin
+>    que ses variables ne portent pas les noms attendus par l'application.
+>
+> N'utilisez pas un projet Neon qui sert déjà à une autre application.
 
 ## 4. Créer le compte de l'application dans la base
 
@@ -227,7 +247,7 @@ contient de mot de passe.
 | « Variable(s) absente(s) pour la mise en production » | `DATABASE_URL` ou `DATABASE_MIGRATION_URL` manque pour « Production » | Ajoutez-la, redéployez |
 | « doit être l'adresse DIRECTE de la base » | L'adresse avec `-pooler` a été mise dans `DATABASE_MIGRATION_URL` | Inversez ou corrigez les deux adresses |
 | « le compte … n'existe pas encore dans la base » | L'étape 4 n'a pas été faite, ou le nom diffère | Créez `ps_runtime` |
-| « l'application se connecterait avec le compte propriétaire » | Les deux adresses désignent le même compte | `DATABASE_URL` doit utiliser `ps_runtime` |
+| « l'application se connecterait avec le compte propriétaire » | Les deux adresses désignent le même compte, ou la base a été reliée au projet depuis Vercel (étape 3) | `DATABASE_URL` doit utiliser `ps_runtime` |
 | « est super-utilisateur », « BYPASSRLS », « CREATEROLE », « appartient aussi à » | Le compte a été créé depuis la console Neon | Supprimez-le (`drop role ps_runtime;`) et recréez-le par la commande de l'étape 4 |
 | « password authentication failed » | Mot de passe mal recopié dans une adresse | Corrigez la variable |
 | « Échec de la migration … » | Une migration n'a pas pu s'appliquer | Rien n'a été modifié par cette migration ; transmettez le message (sans les adresses de connexion) |
