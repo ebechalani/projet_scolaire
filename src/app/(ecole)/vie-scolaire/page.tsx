@@ -144,7 +144,7 @@ export default async function VieScolairePage() {
               )}
               <p className="hint mt-3">
                 Le détail du dossier reste réservé aux personnes autorisées.{" "}
-                {hasRole(actor, "chef_etablissement") || hasRole(actor, "direction_cycle") ? (
+                {hasRole(actor, "chef_etablissement", "proviseur_adjoint", "direction_cycle") ? (
                   <Link href={`/fiches/${p.projectId}`} prefetch={false} className="link">
                     Ouvrir le dossier
                   </Link>

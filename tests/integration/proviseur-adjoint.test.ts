@@ -8,6 +8,7 @@ import { actorOf, decideAs, draftFiche, submitAs } from "@/server/demo/builder";
 import { ROLE_LABELS, VISA_ROLES } from "@/domain/referentiel";
 import { inviteMember, listMembers, updateMember } from "@/server/services/members";
 import { listProjects } from "@/server/services/projects";
+import { canViewVieScolaire, countPendingDisruptions, handleDisruption, listDisruptions } from "@/server/services/vie-scolaire";
 import { cancelProject, getDossier } from "@/server/services/workflow";
 import { loadRules, saveRule } from "@/server/services/workflow-config";
 import { createWorld, expectAppError, museumVisit, person } from "../helpers";
@@ -121,6 +122,29 @@ describe("rôle « Proviseur adjoint »", () => {
     const id = await draftFiche(karim, evenement("Événement non annulable par l'adjoint", "2027-06-08"));
     await submitAs(karim, id);
     await expectAppError(asActor(adjoint, (db) => cancelProject(db, adjoint, id, "Essai")), "non_autorise");
+  });
+
+  it("consulte le suivi de la vie scolaire pour tous les cycles, sans pouvoir y saisir un traitement", async () => {
+    const P1 = "7c8d2e3f-0000-4000-8000-000000000001";
+    const id = await draftFiche(karim, {
+      ...evenement("Forum des métiers", "2027-06-15"),
+      perturbations: [
+        { id: P1, date: "2027-06-15", startTime: "10:00", endTime: "11:00", classId: world.a.classes["4e B"], teacherId: karim.memberId, teacherName: "", subject: "SVT", needsReplacement: true, note: "" },
+      ],
+    });
+    await submitAs(karim, id);
+    expect(canViewVieScolaire(adjoint)).toBe(true);
+    const [suivi] = (await asActor(adjoint, (db) => listDisruptions(db, adjoint, { from: "2027-01-01" }))).filter((p) => p.projectId === id);
+    expect(suivi.lines).toHaveLength(1);
+    expect(suivi.lines[0].needsReplacement).toBe(true);
+    // Il lit, mais seule la vie scolaire indique qu'un remplacement est prévu.
+    await expectAppError(
+      asActor(adjoint, (db) => handleDisruption(db, adjoint, { projectId: id, disruptionId: P1, status: "remplacement_prevu", note: "Par moi" })),
+      "non_autorise",
+    );
+    expect(await asActor(adjoint, (db) => countPendingDisruptions(db, adjoint))).toBe(0);
+    // Un enseignant, lui, n'y accède toujours pas.
+    await expectAppError(asActor(karim, (db) => listDisruptions(db, karim)), "non_autorise");
   });
 
   it("n'ouvre aucun dossier d'un autre établissement", async () => {
