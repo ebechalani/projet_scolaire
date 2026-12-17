@@ -316,6 +316,23 @@ test("deuxième lot : période bloquée, dérogation nominative tracée et suivi
   await periode.getByRole("button", { name: "Accorder" }).click();
   await expect(periode.getByText(/Conférencière disponible ce seul jour/)).toBeVisible();
 
+  // Second logo de l'en-tête des documents (réseau, partenaire) : réglé par l'administration, propre à l'école.
+  await nadine.goto("/parametres");
+  await nadine.locator("#logo-partenaire").setInputFiles({
+    name: "reseau.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"),
+  });
+  await nadine.getByRole("button", { name: "Enregistrer le second logo" }).click();
+  await expect(nadine.getByRole("img", { name: "Second logo de l'en-tête" })).toBeVisible();
+  expect((await nadine.request.get("/api/logo?emplacement=partenaire")).status()).toBe(200);
+  const sarah = await enter(browser, "Sarah Mansour");
+  expect((await sarah.request.get("/api/logo?emplacement=partenaire")).status()).toBe(404);
+  // La fiche s'exporte avec cet en-tête.
+  const exportPdf = await lea.request.get(`${conference.replace("/fiches/", "/api/fiches/")}/export?format=pdf`);
+  expect(exportPdf.status()).toBe(200);
+  expect((await exportPdf.body()).subarray(0, 4).toString("latin1")).toBe("%PDF");
+
   await lea.reload();
   await rubrique(lea, /Récapitulatif/).click();
   await expect(lea.getByText("Dérogation accordée")).toBeVisible();

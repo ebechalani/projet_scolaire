@@ -43,10 +43,14 @@ export default async function PrintPage({ params }: { params: Promise<{ id: stri
             // eslint-disable-next-line @next/next/no-img-element
             <img src="/api/logo" alt="" className="h-16 w-auto max-w-[10rem] object-contain" />
           ) : null}
-          <div>
+          <div className="flex-1">
             <p className="text-xl font-bold">{school.name}</p>
             <p className="whitespace-pre-line text-xs text-slate-600">{[school.address, [school.contactPhone, school.contactEmail].filter(Boolean).join(" · ")].filter(Boolean).join("\n")}</p>
           </div>
+          {school.hasPartnerLogo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src="/api/logo?emplacement=partenaire" alt="" className="h-16 w-auto max-w-[14rem] object-contain" />
+          ) : null}
         </header>
         {draft ? (
           <p className="mb-6 border-2 border-dashed border-slate-500 px-3 py-2 text-center text-sm font-bold uppercase tracking-wide">

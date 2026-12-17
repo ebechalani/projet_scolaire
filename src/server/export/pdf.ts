@@ -243,7 +243,7 @@ function renderBlock(pdf: Pdf, block: ExportBlock): void {
   }
 }
 
-export function renderPdf(doc: ExportDocument, logo: ExportLogo | null): Promise<Buffer> {
+export function renderPdf(doc: ExportDocument, logo: ExportLogo | null, partnerLogo: ExportLogo | null = null): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const pdf = new PDFDocument({ size: "A4", margin: 56, info: { Title: latin(doc.metaTitle ?? doc.title), Author: latin(doc.school.name) } });
     const chunks: Buffer[] = [];
@@ -264,9 +264,18 @@ export function renderPdf(doc: ExportDocument, logo: ExportLogo | null): Promise
       textLeft = left + size.width + 14;
       logoBottom = headerTop + size.height;
     }
-    pdf.font("Helvetica-Bold").fontSize(16).fillColor(INK).text(latin(doc.school.name), textLeft, headerTop, { width: width - (textLeft - left) });
+    // Second logo (réseau, partenaire) à droite, comme sur l'en-tête papier.
+    let textRight = left + width;
+    if (partnerLogo) {
+      const size = fitLogo(partnerLogo, 48, 190);
+      pdf.image(partnerLogo.data, left + width - size.width, headerTop, { width: size.width, height: size.height });
+      textRight = left + width - size.width - 14;
+      logoBottom = Math.max(logoBottom, headerTop + size.height);
+    }
+    const textWidth = Math.max(120, textRight - textLeft);
+    pdf.font("Helvetica-Bold").fontSize(16).fillColor(INK).text(latin(doc.school.name), textLeft, headerTop, { width: textWidth });
     const contact = [doc.school.address, doc.school.contact].filter(Boolean).join("\n");
-    if (contact) pdf.font("Helvetica").fontSize(9).fillColor(MUTED).text(latin(contact), textLeft, pdf.y, { width: width - (textLeft - left) });
+    if (contact) pdf.font("Helvetica").fontSize(9).fillColor(MUTED).text(latin(contact), textLeft, pdf.y, { width: textWidth });
     const ruleY = Math.max(pdf.y, logoBottom) + 8;
     pdf.moveTo(left, ruleY).lineTo(left + width, ruleY).lineWidth(1.5).strokeColor(brand).stroke();
     pdf.x = left;

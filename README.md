@@ -203,7 +203,7 @@ les bases utilisées (`…_test`, `…_e2e`) sont distinctes de la base de trava
 | Lecture des dates, heures et montants d'un texte, transitions des tâches, périodes, rendu Word et PDF, construction des e-mails | `tests/unit/lot2.test.ts` |
 | Scénarios 1 à 7 dans le navigateur : inscription, circuits, fiche, chevauchement, trois visas, documents, vérification, tâches, pièces, exports, liens directs entre écoles, période bloquée et dérogation, vie scolaire | `tests/e2e/parcours.spec.ts` |
 
-Dernière exécution : 102 tests unitaires et d'intégration et 4 parcours de
+Dernière exécution : 103 tests unitaires et d'intégration et 4 parcours de
 navigateur réussis, typage, analyse statique et compilation de production sans
 erreur.
 
@@ -419,7 +419,7 @@ migration lourde.
 | Relance | Possible après 3 jours (modifiable par établissement) |
 | « Journée chargée » | Repère indicatif à partir de 3 actions le même jour |
 | Session | 12 heures ; jeton opaque, seule son empreinte est stockée |
-| Logo | Stocké en base, 300 Ko au plus, servi aux seuls membres connectés |
+| Logos | Stockés en base, 300 Ko au plus chacun, type réel du fichier contrôlé, servis aux seuls membres connectés de l'établissement |
 | Devises | Totaux devise par devise, aucune conversion |
 | Fuseau | `Asia/Beirut` par défaut, modifiable par établissement |
 | Modèle d'IA | `claude-opus-5-5`, modifiable avec `AI_MODEL` |
@@ -431,7 +431,7 @@ migration lourde.
 | Fiche exportée | Document interne, présenté comme le formulaire papier : elle comprend les notes internes, pour les seules personnes qui peuvent déjà ouvrir le dossier. Les remarques du service financier n'y figurent que pour la finance, la direction et le chef d'établissement |
 | Cases de visa de la fiche exportée | Une case par étape du circuit de la version en cours. Une case n'est cochée et « signée » que si la décision a été prise dans l'application : la signature est la mention du visa électronique (nom et date), pas une signature manuscrite. Les cases en attente restent vides et peuvent être signées à la main |
 | Partie financière de la fiche exportée | Recettes et dépenses du service financier dès qu'il a saisi sa section ; sinon, déduites des besoins de l'organisateur, avec une mention qui le précise |
-| En-tête des exports | Un seul logo (celui de l'établissement). Les logos de réseau à droite de l'en-tête papier ne sont pas repris |
+| En-tête des documents | Logo de l'établissement à gauche et, s'il est fourni, second logo à droite (réseau, partenaire, homologation), réglé dans *Paramètres → Établissement*. Un seul fichier par emplacement : plusieurs logos côte à côte se réunissent dans une même image. PNG ou JPEG pour les exports Word et PDF (une image WebP ne s'affiche qu'à l'écran) |
 | E-mails | Désactivés par défaut dans chaque établissement ; chaque membre peut les refuser pour lui-même |
 | Retards | Une seule notification par tâche en retard (une nouvelle si l'échéance est modifiée) ; contrôle quotidien |
 
@@ -465,8 +465,7 @@ En production, définissez `NODE_ENV=production`, ne définissez pas
 Ces fonctions **ne sont pas développées** et n'apparaissent donc pas dans
 l'interface.
 
-**Reste du deuxième lot, reporté** — second logo dans l'en-tête des exports
-(logos de réseau) ; délégation ou réaffectation d'une étape de
+**Reste du deuxième lot, reporté** — délégation ou réaffectation d'une étape de
 validation en cas d'absence ; demande de dérogation déposée depuis la fiche
 (aujourd'hui, l'enseignant la demande à l'administration, qui l'accorde dans les
 paramètres) ; prise en compte du contenu des pièces jointes par « Vérifier le

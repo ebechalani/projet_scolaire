@@ -11,6 +11,7 @@ import {
   Paragraph,
   ShadingType,
   Table,
+  TableBorders,
   TableCell,
   TableLayoutType,
   TableRow,
@@ -143,13 +144,43 @@ function blockElements(block: ExportBlock): (Paragraph | Table)[] {
   }
 }
 
-export async function renderDocx(doc: ExportDocument, logo: ExportLogo | null): Promise<Buffer> {
+function logoRun(logo: ExportLogo, maxHeight: number, maxWidth: number, description: string): ImageRun {
+  return new ImageRun({ type: logo.type, data: logo.data, transformation: fitLogo(logo, maxHeight, maxWidth), altText: { name: "Logo", description, title: "Logo" } });
+}
+
+export async function renderDocx(doc: ExportDocument, logo: ExportLogo | null, partnerLogo: ExportLogo | null = null): Promise<Buffer> {
   const color = /^#[0-9a-f]{6}$/i.test(doc.school.brandColor) ? doc.school.brandColor.slice(1) : "1D4ED8";
   const children: (Paragraph | Table)[] = [];
 
-  if (logo) {
-    const size = fitLogo(logo, 64, 200);
-    children.push(new Paragraph({ children: [new ImageRun({ type: logo.type, data: logo.data, transformation: size, altText: { name: "Logo", description: `Logo — ${doc.school.name}`, title: "Logo" } })] }));
+  if (partnerLogo) {
+    // Deux logos face à face, comme sur l'en-tête papier : tableau sans bordure.
+    const widths = columnWidths([0.5, 0.5]);
+    children.push(
+      new Table({
+        width: { size: CONTENT_WIDTH, type: WidthType.DXA },
+        columnWidths: widths,
+        layout: TableLayoutType.FIXED,
+        borders: TableBorders.NONE,
+        rows: [
+          new TableRow({
+            children: [
+              new TableCell({
+                width: { size: widths[0], type: WidthType.DXA },
+                verticalAlign: VerticalAlign.CENTER,
+                children: [new Paragraph({ children: logo ? [logoRun(logo, 64, 200, `Logo — ${doc.school.name}`)] : [] })],
+              }),
+              new TableCell({
+                width: { size: widths[1], type: WidthType.DXA },
+                verticalAlign: VerticalAlign.CENTER,
+                children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [logoRun(partnerLogo, 64, 240, "Second logo de l'en-tête")] })],
+              }),
+            ],
+          }),
+        ],
+      }),
+    );
+  } else if (logo) {
+    children.push(new Paragraph({ children: [logoRun(logo, 64, 200, `Logo — ${doc.school.name}`)] }));
   }
   children.push(new Paragraph({ children: runs(doc.school.name, { bold: true, size: 30 }) }));
   const contact = [doc.school.address, doc.school.contact].filter(Boolean).join("\n");

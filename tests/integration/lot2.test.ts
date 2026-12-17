@@ -41,6 +41,7 @@ import { countPendingDisruptions, handleDisruption, listDisruptions } from "@/se
 import { cancelProject, getDossier, getVersionSnapshot, saveFinance, submitProject } from "@/server/services/workflow";
 import type { FicheData } from "@/domain/fiche";
 import { createWorld, expectAppError, museumVisit, person } from "../helpers";
+import { getLogo, setLogo } from "@/server/services/referentials";
 
 type World = Awaited<ReturnType<typeof createWorld>>;
 let world: World;
@@ -573,6 +574,28 @@ describe("Pièces jointes et exports", () => {
     for (const intruder of [lea, sarah, omar]) {
       await expectAppError(asActor(intruder, (db) => prepareFicheExport(db, intruder, projectId)), "introuvable");
     }
+  });
+
+  it("ajoute un second logo à droite de l'en-tête, propre à l'établissement et réservé à son administrateur", async () => {
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+    // Seul l'administrateur local règle l'en-tête ; le type réel du fichier est contrôlé, pas le type annoncé.
+    await expectAppError(asActor(karim, (db) => setLogo(db, karim, { data: png, mime: "image/png" }, "partenaire")), "non_autorise");
+    await expectAppError(asActor(nadine, (db) => setLogo(db, nadine, { data: Buffer.from("<svg onload=alert(1)>"), mime: "image/png" }, "partenaire")), "invalide");
+    await asActor(nadine, (db) => setLogo(db, nadine, { data: png, mime: "application/octet-stream" }, "partenaire"));
+
+    expect((await asActor(karim, (db) => getLogo(db, karim, "partenaire")))?.mime).toBe("image/png");
+    // Le logo principal n'est pas touché, et l'école B ne voit rien.
+    expect(await asActor(karim, (db) => getLogo(db, karim))).toBeNull();
+    expect(await asActor(omar, (db) => getLogo(db, omar, "partenaire"))).toBeNull();
+
+    const prepared = await asActor(karim, (db) => prepareFicheExport(db, karim, projectId));
+    expect(prepared.logo).toBeNull();
+    expect(prepared.partnerLogo).toMatchObject({ type: "png", width: 1, height: 1 });
+    expect((await renderExport(prepared, "docx")).data.subarray(0, 2).toString("latin1")).toBe("PK");
+    expect((await renderExport(prepared, "pdf")).data.subarray(0, 5).toString("latin1")).toBe("%PDF-");
+
+    await asActor(nadine, (db) => setLogo(db, nadine, null, "partenaire"));
+    expect((await asActor(karim, (db) => prepareFicheExport(db, karim, projectId))).partnerLogo).toBeNull();
   });
 
   it("exporte un document destiné aux familles sans note interne, visa ni détail du budget", async () => {

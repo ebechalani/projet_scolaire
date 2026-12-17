@@ -19,6 +19,7 @@ import {
   saveRefItem,
   saveSchoolYear,
   setLogo,
+  type LogoSlot,
   updateSchoolSettings,
 } from "@/server/services/referentials";
 import { deleteRule, saveRule, type RuleInput } from "@/server/services/workflow-config";
@@ -50,12 +51,14 @@ export async function saveSettingsAction(_s: ActionState, form: FormData): Promi
 }
 
 export async function logoAction(_s: ActionState, form: FormData): Promise<ActionState> {
-  if (text(form, "remove") === "1") return settings("Logo retiré.", (db, actor) => setLogo(db, actor, null));
+  // Emplacement : logo de l'établissement, ou second logo de l'en-tête des documents.
+  const slot: LogoSlot = text(form, "slot") === "partenaire" ? "partenaire" : "principal";
+  if (text(form, "remove") === "1") return settings("Logo retiré.", (db, actor) => setLogo(db, actor, null, slot));
   const file = form.get("logo");
   return settings("Logo enregistré.", async (db, actor) => {
     if (!(file instanceof File) || file.size === 0) throw new AppError("invalide", "Choisissez un fichier image.");
     if (file.size > 400 * 1024) throw new AppError("invalide", "Le logo ne doit pas dépasser 300 Ko.");
-    await setLogo(db, actor, { data: Buffer.from(await file.arrayBuffer()), mime: file.type });
+    await setLogo(db, actor, { data: Buffer.from(await file.arrayBuffer()), mime: file.type }, slot);
   });
 }
 
