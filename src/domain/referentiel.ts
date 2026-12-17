@@ -6,6 +6,7 @@ export const ROLES = [
   "direction_cycle",
   "finance",
   "chef_etablissement",
+  "proviseur_adjoint",
   "vie_scolaire",
   "communication",
 ] as const;
@@ -17,12 +18,13 @@ export const ROLE_LABELS: Record<Role, string> = {
   direction_cycle: "Direction du cycle",
   finance: "Service financier",
   chef_etablissement: "Chef d'établissement",
+  proviseur_adjoint: "Proviseur adjoint",
   vie_scolaire: "Vie scolaire",
   communication: "Service communication",
 };
 
 /** Rôles pouvant porter un visa dans un circuit de validation. */
-export const VISA_ROLES = ["direction_cycle", "finance", "chef_etablissement"] as const;
+export const VISA_ROLES = ["direction_cycle", "finance", "chef_etablissement", "proviseur_adjoint"] as const;
 export type VisaRole = (typeof VISA_ROLES)[number];
 
 export const ACTION_TYPES = ["intervention", "evenement", "sortie", "voyage"] as const;

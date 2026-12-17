@@ -694,7 +694,7 @@ export async function openRevision(db: Db, actor: Actor, projectId: string, reas
 
 /** Les remarques du service financier ne sont lues ni par l'équipe du projet ni par les simples lecteurs. */
 export function seesFinanceNotes(actor: Actor, access: Access): boolean {
-  return hasRole(actor, "finance", "chef_etablissement", "direction_cycle") && !access.isTeam;
+  return hasRole(actor, "finance", "chef_etablissement", "proviseur_adjoint", "direction_cycle") && !access.isTeam;
 }
 
 export type FinanceSection = {

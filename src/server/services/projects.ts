@@ -26,7 +26,8 @@ export function actorParams(actor: Actor) {
     school: actor.schoolId,
     me: actor.memberId,
     roles: actor.roles,
-    is_chef: hasRole(actor, "chef_etablissement"),
+    // Chef d'établissement et proviseur adjoint lisent tous les dossiers déposés.
+    is_chef: hasRole(actor, "chef_etablissement", "proviseur_adjoint"),
     is_finance: hasRole(actor, "finance"),
     is_direction: hasRole(actor, "direction_cycle"),
     all_cycles: actor.cycleIds.length === 0,
@@ -257,7 +258,7 @@ export async function computeAccess(db: Db, actor: Actor, project: LoadedProject
 
   let canView = isTeam || isAccompanist;
   if (!canView && deposited) {
-    canView = hasRole(actor, "chef_etablissement", "finance") || directionCovers(actor, project);
+    canView = hasRole(actor, "chef_etablissement", "proviseur_adjoint", "finance") || directionCovers(actor, project);
     if (!canView) {
       const named = await db.maybeOne(
         "select 1 from approval_steps where project_id = $1 and member_id = $2 and status <> 'a_venir' limit 1",

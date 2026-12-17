@@ -78,6 +78,7 @@ export async function buildDemoWorld(
       { profile: p("a-direction-primaire"), roles: ["direction_cycle"], cycles: ["Primaire"] },
       { profile: p("a-finance"), roles: ["finance"] },
       { profile: p("a-chef"), roles: ["chef_etablissement"] },
+      { profile: p("a-adjoint"), roles: ["proviseur_adjoint"] },
       { profile: p("a-vie-scolaire"), roles: ["vie_scolaire"] },
       { profile: p("a-communication"), roles: ["communication"] },
     ],
