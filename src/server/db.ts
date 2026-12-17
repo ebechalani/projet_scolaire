@@ -1,4 +1,5 @@
 import { Pool, types, type PoolClient, type QueryResultRow } from "pg";
+import { pgConnection } from "./db-connection";
 import { databaseSsl, databaseUrl } from "./env";
 
 // Les dates et heures « civiles » restent des chaînes (AAAA-MM-JJ, HH:MM:SS) :
@@ -31,12 +32,19 @@ const globalForPool = globalThis as unknown as { __psPool?: Pool };
 
 export function pool(): Pool {
   if (!globalForPool.__psPool) {
-    globalForPool.__psPool = new Pool({
-      connectionString: databaseUrl(),
-      ssl: databaseSsl() ? { rejectUnauthorized: true } : undefined,
+    const created = new Pool({
+      ...pgConnection(databaseUrl(), databaseSsl()),
       max: Number(process.env.DATABASE_POOL_MAX ?? 5),
       idleTimeoutMillis: 10_000,
+      // Une base hébergée peut être en veille : on attend son réveil, pas indéfiniment.
+      connectionTimeoutMillis: 20_000,
     });
+    // Une connexion au repos peut être fermée par l'hébergeur. Sans écouteur,
+    // cet événement arrêterait le processus ; le pool écarte lui-même la connexion.
+    created.on("error", (error) => {
+      console.warn(`Connexion à la base fermée au repos (${(error as { code?: string }).code ?? "sans code"}).`);
+    });
+    globalForPool.__psPool = created;
   }
   return globalForPool.__psPool;
 }

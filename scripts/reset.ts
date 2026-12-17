@@ -1,6 +1,7 @@
 import "./env";
 import path from "node:path";
 import { Client } from "pg";
+import { pgConnection, readSslSetting } from "../src/server/db-connection";
 import { migrate } from "./migrate";
 
 /**
@@ -18,7 +19,7 @@ export async function resetDatabase(options: { url?: string; runtimeUrl?: string
       `Refus de réinitialiser la base distante « ${database} ». Pour confirmer : CONFIRM_RESET=${database}`,
     );
   }
-  const client = new Client({ connectionString: url });
+  const client = new Client(pgConnection(url, readSslSetting(process.env.DATABASE_SSL)));
   await client.connect();
   try {
     await client.query("drop schema if exists public cascade");
