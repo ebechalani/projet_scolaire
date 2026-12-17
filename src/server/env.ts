@@ -1,4 +1,5 @@
 // Lecture centralisée de la configuration. Aucun secret n'est journalisé.
+import { readSslSetting, type SslSetting } from "./db-connection";
 
 function read(name: string): string | undefined {
   const value = process.env[name];
@@ -77,8 +78,9 @@ export function databaseUrl(): string {
   return url;
 }
 
-export function databaseSsl(): boolean {
-  return read("DATABASE_SSL") === "require";
+/** « require », « disable » ou, par défaut, chiffrement dès que la base n'est pas locale. */
+export function databaseSsl(): SslSetting {
+  return readSslSetting(read("DATABASE_SSL"));
 }
 
 export type EmailConfig =

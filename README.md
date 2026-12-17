@@ -237,9 +237,10 @@ les bases utilisées (`…_test`, `…_e2e`) sont distinctes de la base de trava
 | Lecture des dates, heures et montants d'un texte, transitions des tâches, périodes, rendu Word et PDF, construction des e-mails | `tests/unit/lot2.test.ts` |
 | Troisième lot à travers les services et la base réelle : fin du scénario 7 (action réalisée à deux coorganisateurs comptée une fois), bilan, médias privés et droits de diffusion, cycle « À préparer / Prêt / Publié », filtres, export CSV, bilan annuel, recherche, archivage, duplication ; isolation entre écoles des médias, demandes, statistiques, exports et archives | `tests/integration/lot3.test.ts` |
 | Calcul des statistiques (comptage unique, coûts par devise, délais), CSV et protection contre les formules, rédaction du bilan annuel, contrôle des droits, recherche sans accents, retrait des métadonnées JPEG et PNG | `tests/unit/lot3.test.ts` |
+| Mise en ligne : chiffrement imposé pour une base hébergée (un paramètre de l'URL ne peut pas l'affaiblir), tâche planifiée en GET et POST (fermée sans jeton, jeton refusé dans l'adresse), contrôle du compte de l'application à la migration (absent, propriétaire, trop puissant) | `tests/unit/deploiement.test.ts`, `tests/integration/deploiement.test.ts` |
 | Scénarios 1 à 7 dans le navigateur : inscription, circuits, fiche, chevauchement, trois visas, documents, vérification, tâches, pièces, exports, liens directs entre écoles, période bloquée et dérogation, vie scolaire ; troisième lot : bilan, dépôt d'un média et droits, demande publiée par le service communication, statistiques, CSV, bilan annuel, duplication, archivage, liens directs refusés à l'école B | `tests/e2e/parcours.spec.ts` |
 
-Dernière exécution : 148 tests unitaires et d'intégration et 5 parcours de
+Dernière exécution : 163 tests unitaires et d'intégration et 5 parcours de
 navigateur réussis, typage, analyse statique et compilation de production sans
 erreur.
 
@@ -379,12 +380,17 @@ Deuxième lot :
 - **Envoi d'e-mails par SMTP** : écrit avec `nodemailer`, vérifié avec un
   transport factice (file d'envoi, doublons, échecs, nouvelles tentatives).
   **Aucun message n'a été envoyé à un vrai serveur.**
-- **Tâche planifiée** `POST /api/cron` : vérifiée par la compilation, jamais
-  appelée par un planificateur réel.
+- **Tâche planifiée** `/api/cron` (GET ou POST) : vérifiée par des tests
+  automatisés (jeton exigé, réponse sans donnée métier), jamais appelée par un
+  planificateur réel.
 - `docker-compose.yml` et `db/init/00_roles.sql` : fournis mais non exécutés dans
   l'environnement de développement (PostgreSQL y était installé directement).
-- Hébergement Vercel / Supabase : l'application est conçue pour y être compatible,
-  aucun déploiement n'a été fait.
+- **Mise en ligne Vercel + Neon** : le dépôt est préparé
+  ([guide](docs/deploiement-vercel-neon.md)) et l'étape de construction a été
+  essayée en local — mise à jour de la base sur une base neuve, garde-fous,
+  compilation sans variable, production d'un PDF avec les seuls fichiers
+  embarqués. **Aucun déploiement réel n'a été fait** : ni Vercel ni Neon n'ont
+  été utilisés.
 
 **Simulé, uniquement en test local**
 
@@ -402,14 +408,15 @@ Deuxième lot :
    `MICROSOFT_CLIENT_ID` et `MICROSOFT_CLIENT_SECRET` (guide :
    [`docs/microsoft-entra.md`](docs/microsoft-entra.md)).
 2. Désigner le premier super-administrateur dans `PLATFORM_ADMINS`.
-3. Choisir l'hébergement et la base de données, puis y renseigner les variables.
+3. Créer les comptes Vercel et Neon et y renseigner les variables, en suivant
+   [`docs/deploiement-vercel-neon.md`](docs/deploiement-vercel-neon.md).
 4. Facultatif : une clé `ANTHROPIC_API_KEY` et `AI_PROVIDER=claude` pour l'agent IA.
 5. Facultatif : un service d'envoi d'e-mails (`EMAIL_PROVIDER=smtp`, `SMTP_*`,
    `EMAIL_FROM`), puis l'activation dans *Paramètres → E-mails* de chaque
    établissement.
-6. Facultatif : un planificateur qui appelle `POST /api/cron` une fois par jour
-   avec `CRON_SECRET`. Sans lui, le contrôle des retards et les envois se font
-   au fil de l'utilisation de l'application.
+6. Facultatif : définir `CRON_SECRET` pour ouvrir la tâche planifiée
+   quotidienne (sur Vercel, `vercel.json` la déclare déjà). Sans lui, le contrôle
+   des retards et les envois se font au fil de l'utilisation de l'application.
 
 Rien n'a été publié et aucun abonnement n'a été créé.
 
@@ -423,7 +430,7 @@ secret dans le dépôt ; `.env.local` est ignoré par git).
 | `APP_URL` | Adresse publique ; sert à l'URI de redirection Microsoft |
 | `DATABASE_URL` | Connexion de l'application (compte `ps_runtime`) |
 | `DATABASE_MIGRATION_URL` | Connexion propriétaire, pour les migrations uniquement |
-| `DATABASE_SSL` | `require` pour une base hébergée |
+| `DATABASE_SSL` | `require` pour une base hébergée ; vide : chiffré dès que la base n'est pas locale ; `disable` : jamais |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_AUTHORITY` | Connexion Microsoft 365 |
 | `PLATFORM_ADMINS` | Super-administrateurs, sous la forme `organisation:personne` |
 | `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `AI_MODEL` | Agent IA (facultatif) |
@@ -524,22 +531,39 @@ migration lourde.
 
 ## Mise en ligne et services payants
 
-Rien n'est déployé. Points d'attention avant une mise en ligne :
+Rien n'est déployé. La cible retenue est **Vercel** (application) et **Neon**
+(base PostgreSQL) ; le guide pas à pas est
+[`docs/deploiement-vercel-neon.md`](docs/deploiement-vercel-neon.md).
 
-- **Hébergement de l'application** (par exemple Vercel) : selon l'offre retenue,
-  un usage professionnel est généralement **payant**.
-- **Base PostgreSQL hébergée** (par exemple Supabase) : offre gratuite limitée,
-  puis **payante**. L'application a besoin de deux comptes : un propriétaire pour
-  les migrations, et un compte applicatif sans privilège qui endosse `ps_app`.
-  Adaptez `db/init/00_roles.sql` (mots de passe forts) et mettez
-  `DATABASE_SSL=require`.
+Ce que le dépôt prévoit pour cette cible :
+
+- `vercel.json` fixe la commande de construction (`npm run build:vercel`), la
+  région (Francfort) et la tâche planifiée quotidienne.
+- À chaque **mise en production**, les migrations sont appliquées avant la
+  compilation. Un aperçu (branche, demande de fusion) ne touche jamais la base.
+- La mise en production **s'arrête** si le compte de l'application est absent,
+  identique au compte propriétaire ou trop puissant (super-utilisateur,
+  `BYPASSRLS`, `CREATEROLE`, `CREATEDB`, autre appartenance que `ps_app`).
+- La connexion à une base hébergée est toujours chiffrée, certificat vérifié.
+- `npm run db:seed` et `npm run db:reset` refusent une base distante.
+
+Points d'attention :
+
+- **Hébergement de l'application** (Vercel) : l'offre gratuite est réservée à un
+  usage personnel et non commercial ; l'usage réel par un établissement peut
+  relever de l'offre **payante**.
+- **Base PostgreSQL hébergée** (Neon) : offre gratuite limitée en espace et en
+  historique de restauration, puis **payante**. Les pièces et les médias sont
+  enregistrés dans la base. L'application a besoin de deux comptes : un
+  propriétaire pour les migrations, et un compte applicatif sans privilège qui
+  endosse `ps_app`. `db/init/00_roles.sql` ne sert qu'au développement local.
 - **API Claude** (facultative) : **facturée à l'usage**. Sans clé, l'application
   reste entièrement utilisable avec le gabarit « Généré sans IA ».
 - **Envoi d'e-mails** (facultatif) : un service SMTP est en général **payant**
   au-delà d'un petit volume. Sans lui, les notifications restent dans
   l'application.
-- **Tâche planifiée** (facultative) : selon l'hébergeur, la planification peut
-  dépendre de l'offre souscrite.
+- **Tâche planifiée** (facultative) : sa fréquence et sa précision dépendent de
+  l'offre Vercel ; un passage par jour suffit à l'application.
 - **Microsoft Entra ID** : l'enregistrement d'une application ne demande pas de
   licence supplémentaire pour une organisation qui utilise déjà Microsoft 365.
 - **Nom de domaine** : à votre charge si vous en souhaitez un.
