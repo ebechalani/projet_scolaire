@@ -35,7 +35,9 @@ export function TaskProposals({
   const [accepting, setAccepting] = useState<number | null>(null);
   const [itemError, setItemError] = useState<{ key: number; message: string } | null>(null);
   const [accepted, setAccepted] = useState(0);
+  const [acceptingAll, setAcceptingAll] = useState(false);
   const started = useRef(false);
+  const list = useRef<HTMLUListElement>(null);
 
   const propose = async (source: "agent" | "modeles") => {
     setBusy(source);
@@ -74,6 +76,26 @@ export function TaskProposals({
     router.refresh();
   };
 
+  /** Accepte d'un seul geste toutes les propositions affichées, telles qu'elles ont été relues ou modifiées. */
+  const acceptAll = async () => {
+    const forms = Array.from(list.current?.querySelectorAll<HTMLFormElement>("form[data-proposition]") ?? []);
+    setAcceptingAll(true);
+    setItemError(null);
+    for (const form of forms) {
+      const key = Number(form.dataset.proposition);
+      const result = await acceptProposalAction(new FormData(form));
+      if (result?.error) {
+        setItemError({ key, message: result.error });
+        break;
+      }
+      setItems((current) => current.filter((i) => i.key !== key));
+      setAccepted((n) => n + 1);
+    }
+    setAcceptingAll(false);
+    router.refresh();
+  };
+  const locked = accepting !== null || acceptingAll;
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
@@ -87,8 +109,8 @@ export function TaskProposals({
         ) : null}
       </div>
       <p className="hint">
-        Les propositions tiennent compte du type d&apos;action et de la fiche. Rien n&apos;est créé et aucun collègue n&apos;est prévenu tant que vous
-        n&apos;avez pas accepté une proposition.
+        La liste de contrôle est préparée à partir de ce que la fiche contient (type d&apos;action, transport, matériel, locaux, communication,
+        cours perturbés…). Rien n&apos;est créé et aucun collègue n&apos;est prévenu tant que vous n&apos;avez pas accepté les propositions.
       </p>
       {error ? (
         <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">
@@ -110,10 +132,19 @@ export function TaskProposals({
               {accepted > 0 ? "Toutes les propositions ont été traitées." : "Aucune nouvelle proposition : les tâches utiles figurent déjà dans la liste."}
             </p>
           ) : null}
-          <ul className="space-y-3">
+          {items.length > 1 ? (
+            <div>
+              <button type="button" className="btn-primary" disabled={locked} onClick={() => void acceptAll()}>
+                {acceptingAll ? "Création en cours…" : `Tout accepter (${items.length} tâches)`}
+              </button>
+              <p className="hint">Les tâches sont créées telles qu&apos;affichées ci-dessous ; vous pourrez encore les modifier ensuite.</p>
+            </div>
+          ) : null}
+          <ul className="space-y-3" ref={list}>
             {items.map((item) => (
               <li key={item.key} className="rounded-md border border-dashed border-slate-400 bg-white p-3">
                 <form
+                  data-proposition={item.key}
                   onSubmit={(event) => {
                     event.preventDefault();
                     void accept(item.key, event.currentTarget);
@@ -170,10 +201,10 @@ export function TaskProposals({
                     </p>
                   ) : null}
                   <div className="flex flex-wrap gap-2">
-                    <button type="submit" className="btn-primary" disabled={accepting !== null}>
+                    <button type="submit" className={items.length > 1 ? "btn-secondary" : "btn-primary"} disabled={locked}>
                       {accepting === item.key ? "Création…" : "Accepter cette tâche"}
                     </button>
-                    <button type="button" className="btn-secondary" disabled={accepting !== null} onClick={() => setItems((list) => list.filter((i) => i.key !== item.key))}>
+                    <button type="button" className="btn-secondary" disabled={locked} onClick={() => setItems((list) => list.filter((i) => i.key !== item.key))}>
                       Écarter
                     </button>
                   </div>

@@ -600,3 +600,171 @@ test("troisième lot : bilan, médiathèque privée, communication, statistiques
   await karim.goto("/archives?q=littoral");
   await expect(karim.getByText("Archivé", { exact: true })).toBeVisible();
 });
+
+test("import groupé de membres : liste collée, aperçu, autorisation des seules personnes cochées", async ({ browser }) => {
+  const nadine = await enter(browser, "Nadine Khoury");
+  await nadine.goto("/parametres/membres");
+  // Sans connexion Microsoft configurée, aucun bouton d'annuaire n'est proposé.
+  await expect(nadine.getByRole("link", { name: "Choisir parmi mes groupes" })).toHaveCount(0);
+
+  await nadine
+    .getByLabel(/Liste d'adresses/)
+    .fill("Alice Durand <alice.durand@cedres.example>\nbruno.petit@cedres.example\nkarim.haddad@cedres.example\nligne sans adresse");
+  await nadine.getByRole("button", { name: "Vérifier la liste" }).click();
+  await nadine.waitForURL(/\/parametres\/membres\/import\/[0-9a-f-]{36}/);
+  await expect(nadine.getByRole("heading", { name: /Liste collée — 3 personnes/ })).toBeVisible();
+  await expect(nadine.getByText("1 ligne illisible a été ignorée.")).toBeVisible();
+  // Karim est déjà autorisé : sa case est grisée, ses droits ne changent pas.
+  await expect(nadine.getByRole("checkbox", { name: /karim\.haddad@cedres\.example/ })).toBeDisabled();
+
+  await nadine.getByRole("checkbox", { name: /bruno\.petit@cedres\.example/ }).uncheck();
+  await nadine.getByRole("button", { name: "Autoriser les personnes cochées" }).click();
+  await nadine.waitForURL(/\/parametres\/membres\?importes=1&deja=0/);
+  await expect(nadine.getByText("1 personne autorisée.")).toBeVisible();
+  const people = nadine.locator("section", { hasText: "Personnes autorisées" }).first();
+  await expect(people.getByText("alice.durand@cedres.example")).toBeVisible();
+  await expect(people.getByText("bruno.petit@cedres.example")).toHaveCount(0);
+
+  // La proposition a disparu : son adresse ne mène plus à rien.
+  await nadine.goBack();
+  await nadine.reload();
+  await expect(nadine.getByText(/n'existe plus ou a expiré/)).toBeVisible();
+
+  // L'école B ne voit pas la personne importée.
+  const omar = await enter(browser, "Omar Fayad");
+  await omar.goto("/parametres/membres");
+  await expect(omar.getByText("alice.durand@cedres.example")).toHaveCount(0);
+});
+
+test("suites de la réunion : circuit vie scolaire → proviseur adjoint → service financier, événement, date à confirmer, liste de contrôle, programme", async ({ browser }) => {
+  // ── L'administratrice paramètre l'événement et le circuit ───────────────────
+  const nadine = await enter(browser, "Nadine Khoury");
+  await nadine.goto("/parametres/ia");
+  // Aucun fournisseur d'IA pendant les tests : pas de bouton d'essai, donc aucun appel externe possible.
+  await expect(nadine.getByText("Non branché")).toBeVisible();
+  await expect(nadine.getByRole("button", { name: "Tester la connexion" })).toHaveCount(0);
+
+  await nadine.goto("/parametres/listes");
+  const evenements = nadine.locator("section", { hasText: "Événements de l'établissement" }).first();
+  await evenements.getByPlaceholder("Événement de l'établissement").fill("Semaine de la francophonie");
+  await evenements.getByRole("button", { name: "Ajouter" }).click();
+  await expect(evenements.getByText("Semaine de la francophonie").first()).toBeVisible();
+
+  await nadine.goto("/parametres/circuits");
+  const creation = nadine.locator("section", { hasText: "Ajouter une règle" }).first();
+  await creation.getByLabel("Nom de la règle").fill("Événement — dates, proviseur adjoint, finance");
+  await creation.getByLabel("Type d'action").selectOption("evenement");
+  await creation.getByLabel("Responsable de l'étape 1").selectOption({ label: "Vie scolaire" });
+  await creation.getByLabel("Libellé de l'étape 1").fill("Validation des dates");
+  await creation.getByRole("button", { name: "Ajouter une étape" }).click();
+  await creation.getByLabel("Responsable de l'étape 2").selectOption({ label: "Proviseur adjoint" });
+  await creation.getByRole("button", { name: "Ajouter une étape" }).click();
+  // La troisième étape est confiée à une personne nommée du service financier.
+  await creation.getByLabel("Responsable de l'étape 3").selectOption({ label: "Georges Nassar" });
+  await creation.getByRole("button", { name: "Créer la règle" }).click();
+  await expect(nadine.getByText("Événement — dates, proviseur adjoint, finance").first()).toBeVisible();
+  await expect(nadine.getByText(/Étapes : Validation des dates/).first()).toBeVisible();
+
+  // ── L'enseignant crée sa fiche depuis la page de l'événement ────────────────
+  const karim = await enter(browser, "Karim Haddad");
+  await karim.getByRole("link", { name: "Événements" }).click();
+  await karim.getByRole("link", { name: "Semaine de la francophonie" }).click();
+  await karim.waitForURL(/\/evenements\/[0-9a-f-]{36}$/);
+  const eventUrl = karim.url();
+  await expect(karim.getByText(/Aucune action n'est encore rattachée/)).toBeVisible();
+  await karim.getByRole("link", { name: "Nouvelle fiche action" }).click();
+  await karim.getByLabel("Intitulé de l'action").fill("Lecture publique de contes");
+  await expect(karim.locator("#eventId option:checked")).toHaveText("Semaine de la francophonie");
+  await karim.getByRole("button", { name: "Créer le brouillon" }).click();
+  await karim.waitForURL(/\/fiches\/[0-9a-f-]{36}\/fiche/);
+  const url = karim.url().replace(/\/fiche(\?.*)?$/, "");
+
+  await karim.getByRole("radio", { name: /^Action ou événement/ }).check();
+  await expect(karim.locator("#f-eventId option:checked")).toHaveText("Semaine de la francophonie");
+  // La date de préparation est un sélecteur de date, prérempli au jour de la création.
+  await expect(karim.locator("#f-preparation")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  await rubrique(karim, /Pourquoi/).click();
+  await karim.locator("#f-objectifs").fill("Faire découvrir des contes francophones aux élèves de sixième.");
+  await karim.getByLabel("S'exprimer à l'oral et à l'écrit", { exact: true }).check();
+  await rubrique(karim, /Pour qui/).click();
+  await karim.getByLabel("6e A", { exact: true }).check();
+  await karim.locator("#f-headcount").fill("25");
+  await rubrique(karim, /Quoi \?/).click();
+  await karim.locator("#f-description").fill("Lecture à voix haute de contes par des élèves de quatrième.");
+  await karim.locator("#f-datePending").check();
+  // Les champs de date et d'horaire laissent place à la période envisagée.
+  await expect(karim.locator("#f-startDate")).toHaveCount(0);
+  await karim.locator("#f-datePendingNote").fill("courant mars");
+  await karim.locator("#f-location").fill("CDI");
+  await rubrique(karim, /Moyens/).click();
+  await karim.getByLabel("Affiche", { exact: true }).check();
+  await karim.getByLabel("Note d'information interne", { exact: true }).check();
+  await karim.locator("#f-infoInterne").fill("Le CDI est réservé toute la matinée.");
+  await rubrique(karim, /Budget/).click();
+  await karim.getByLabel("Action gratuite").check();
+  await rubrique(karim, /Récapitulatif/).click();
+  await expect(karim.getByText("La fiche est complète.", { exact: false })).toBeVisible();
+  await expect(karim.getByText(/Date à confirmer — période envisagée : courant mars/)).toBeVisible();
+  await expect(karim.getByText(/validation de principe/).first()).toBeVisible();
+  await saved(karim);
+  await karim.getByRole("button", { name: "Déposer la fiche" }).click();
+  await karim.waitForURL(/\/validations/);
+
+  // ── Les trois visas, dans l'ordre : vie scolaire, proviseur adjoint, finance ─
+  const decideHere = async (page: Page) => {
+    await page.goto(`${url}/validations`);
+    await expect(page.getByText(/Votre décision/)).toBeVisible();
+    await page.getByRole("button", { name: "Valider", exact: true }).click();
+    await expect(page.getByText(/Votre décision/)).toHaveCount(0);
+  };
+  const fadi = await enter(browser, "Fadi Sleiman");
+  await fadi.goto(`${url}/validations`);
+  // Tant que la vie scolaire n'a pas validé les dates, le proviseur adjoint ne peut pas décider.
+  await expect(fadi.getByText(/Votre décision/)).toHaveCount(0);
+  const sami = await enter(browser, "Sami Rahme");
+  await sami.goto(url);
+  await expect(sami.getByText("Date à confirmer : validation de principe")).toBeVisible();
+  await decideHere(sami);
+  await decideHere(fadi);
+  const georges = await enter(browser, "Georges Nassar");
+  await decideHere(georges);
+  await karim.goto(`${url}/validations`);
+  await expect(grantedSteps(karim)).toHaveCount(3);
+
+  // ── La liste de contrôle est préparée d'office à partir de la fiche ─────────
+  await karim.goto(`${url}/taches`);
+  const propositions = karim.locator("#propositions");
+  await expect(propositions.getByText("Propositions établies sans IA")).toBeVisible();
+  for (const title of ["Fixer la date de l'action", "Faire réaliser l'affiche", "Préparer la note d'information interne"]) {
+    await expect(propositions.locator(`input[name="title"][value="${title}"]`)).toHaveCount(1);
+  }
+  const liste = karim.locator("section", { hasText: "Liste de contrôle — tâches du projet" }).first();
+  await expect(liste.getByText("Aucune tâche pour ce projet.")).toBeVisible();
+  await propositions.getByRole("button", { name: /^Tout accepter/ }).click();
+  await expect(propositions.getByText("Toutes les propositions ont été traitées.")).toBeVisible();
+  await expect(liste.getByText("Faire réaliser l'affiche")).toBeVisible();
+  await expect(liste.getByText("Fixer la date de l'action")).toBeVisible();
+
+  // ── L'événement regroupe l'action ; son programme se rédige sans rien diffuser ─
+  await karim.goto(eventUrl);
+  const aDater = karim.locator("section", { hasText: "Date à confirmer" }).last();
+  await expect(aDater.getByText("Lecture publique de contes")).toBeVisible();
+  await expect(aDater).toContainText("courant mars");
+  await karim.getByRole("button", { name: "Rédiger le programme" }).click();
+  await expect(karim.getByText("Programme établi sans IA").first()).toBeVisible();
+  const programme = karim.getByLabel("Programme — Semaine de la francophonie");
+  await expect(programme).toHaveValue(/PROGRAMME — Semaine de la francophonie/);
+  await expect(programme).toHaveValue(/Lecture publique de contes/);
+  await expect(programme).not.toHaveValue(/Le CDI est réservé/);
+  // Le calendrier se filtre par événement.
+  await karim.goto("/accueil");
+  await expect(karim.locator('select[name="evenement"] option', { hasText: "Semaine de la francophonie" })).toHaveCount(1);
+
+  // ── L'autre école ne voit ni l'événement ni la fiche, même par lien direct ──
+  const omar = await enter(browser, "Omar Fayad");
+  expect((await omar.goto(eventUrl))?.status()).toBe(404);
+  await omar.goto("/evenements");
+  await expect(omar.getByText("Semaine de la francophonie")).toHaveCount(0);
+  await omar.goto(url);
+  await expect(omar.getByText("Lecture publique de contes")).toHaveCount(0);
+});

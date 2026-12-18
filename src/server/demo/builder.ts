@@ -57,6 +57,8 @@ export async function buildSchool(input: {
   axes: string[];
   peObjectives?: string[];
   rooms: string[];
+  events?: string[];
+  competences?: string[];
   extraCurrencies?: { code: string; label: string }[];
   members: MemberSpec[];
 }): Promise<SchoolKit> {
@@ -94,6 +96,8 @@ export async function buildSchool(input: {
     for (const label of input.axes) await saveRefItem(db, admin, { kind: "axe", label });
     for (const label of input.peObjectives ?? []) await saveRefItem(db, admin, { kind: "objectif_pe", label });
     for (const label of input.rooms) await saveRefItem(db, admin, { kind: "salle", label });
+    for (const label of input.events ?? []) await saveRefItem(db, admin, { kind: "evenement", label });
+    for (const label of input.competences ?? []) await saveRefItem(db, admin, { kind: "competence", label });
     for (const currency of input.extraCurrencies ?? []) await saveCurrency(db, admin, currency);
   });
 

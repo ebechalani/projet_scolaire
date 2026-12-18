@@ -14,6 +14,7 @@ export const E2E_ENV = {
   // Aucun envoi externe pendant les tests.
   AI_PROVIDER: "aucun",
   ANTHROPIC_API_KEY: "",
+  GEMINI_API_KEY: "",
   MICROSOFT_CLIENT_ID: "",
   MICROSOFT_CLIENT_SECRET: "",
 };

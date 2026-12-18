@@ -2,9 +2,9 @@
 // l'écran de consultation et par les exports Word et PDF.
 
 import { formatAmount, toCents, type BudgetSummary } from "./budget";
-import { formatDateLong, formatPeriod, formatTime } from "./dates";
+import { formatDateLong, formatPeriod, formatTime, isIsoDate } from "./dates";
 import { effectiveEndDate, fieldApplies, fieldLabel, FORM_STEPS, type FicheData, type FicheField, type FormStepKey, type Perturbation } from "./fiche";
-import { ACTION_TYPE_LABELS, BUDGET_STATUS_LABELS, FORMATION_LABELS, NATURE_LABELS, ODD } from "./referentiel";
+import { ACTION_TYPE_LABELS, BUDGET_STATUS_LABELS, COMMUNICATION_NEED_LABELS, FORMATION_LABELS, NATURE_LABELS, ODD } from "./referentiel";
 
 export type FicheLabels = {
   /** Libellés des identifiants (classes, listes, personnes, années). */
@@ -13,11 +13,11 @@ export type FicheLabels = {
 };
 
 export const STEP_FIELDS: Record<Exclude<FormStepKey, "recapitulatif" | "budget">, FicheField[]> = {
-  identification: ["title", "actionType", "nature", "schoolYearId", "preparation", "coorganizerIds", "disciplineIds"],
-  pourquoi: ["justification", "axisIds", "peObjectiveIds", "objectifs", "competences", "pathIds", "odd"],
+  identification: ["title", "actionType", "nature", "schoolYearId", "eventId", "preparation", "coorganizerIds", "disciplineIds"],
+  pourquoi: ["justification", "axisIds", "peObjectiveIds", "objectifs", "competenceIds", "competences", "pathIds", "odd"],
   "pour-qui": ["classIds", "groupes", "headcount", "accompanistIds", "accompagnateursExternes", "intervenants"],
   quoi: ["description", "startDate", "roomId", "location", "transport", "meetingPoint", "programme", "equipe", "reservations", "etapes", "hebergement", "documentsAttendus", "reunionParents", "reunionSupport"],
-  moyens: ["materiel", "informatique", "locaux", "besoinsFinanciers", "communication", "pieces", "perturbations", "coursPerturbes", "remplacements", "formation", "indicateurs", "notesInternes"],
+  moyens: ["materiel", "informatique", "locaux", "besoinsFinanciers", "communicationNeeds", "communication", "infoInterne", "pieces", "perturbations", "coursPerturbes", "remplacements", "formation", "indicateurs", "notesInternes"],
 };
 
 /** « mardi 9 février 2027, de 10 h à 11 h — 4e B — Mme Martin (histoire) — remplacement à prévoir » */
@@ -34,6 +34,12 @@ export function formatPerturbation(p: Perturbation, names: Record<string, string
   return parts.join(" — ");
 }
 
+/** « Date à confirmer — période envisagée : courant janvier » */
+export function datePendingText(f: Pick<FicheData, "datePendingNote">): string {
+  const note = f.datePendingNote.trim();
+  return `Date à confirmer${note ? ` — période envisagée : ${note}` : ""}`;
+}
+
 export function displayField(field: FicheField, f: FicheData, labels: FicheLabels): string {
   const names = (ids: string[]) => ids.map((id) => labels.names[id] ?? "(élément retiré)").join(", ");
   switch (field) {
@@ -45,11 +51,18 @@ export function displayField(field: FicheField, f: FicheData, labels: FicheLabel
       return f.schoolYearId ? (labels.names[f.schoolYearId] ?? "") : "";
     case "roomId":
       return f.roomId ? (labels.names[f.roomId] ?? "") : "";
+    case "eventId":
+      return f.eventId ? (labels.names[f.eventId] ?? "(événement retiré)") : "";
+    case "preparation":
+      return isIsoDate(f.preparation) ? formatDateLong(f.preparation) : f.preparation;
+    case "communicationNeeds":
+      return f.communicationNeeds.map((n) => COMMUNICATION_NEED_LABELS[n]).join(", ");
     case "coorganizerIds":
     case "disciplineIds":
     case "axisIds":
     case "peObjectiveIds":
     case "pathIds":
+    case "competenceIds":
     case "classIds":
     case "accompanistIds":
       return names(f[field]);
@@ -58,7 +71,7 @@ export function displayField(field: FicheField, f: FicheData, labels: FicheLabel
     case "headcount":
       return f.headcount !== null ? `${f.headcount} élèves` : "";
     case "startDate":
-      return formatPeriod(f.startDate, effectiveEndDate(f), f.startTime, f.endTime);
+      return f.datePending ? datePendingText(f) : formatPeriod(f.startDate, effectiveEndDate(f), f.startTime, f.endTime);
     case "reunionParents":
       return f.reunionParents === "oui" ? `Oui${f.reunionDate ? `, le ${formatDateLong(f.reunionDate)}` : ""}` : f.reunionParents === "non" ? "Non" : "";
     case "formation":

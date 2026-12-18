@@ -22,6 +22,7 @@ export default defineConfig({
       // Aucun appel externe pendant les tests.
       AI_PROVIDER: "aucun",
       ANTHROPIC_API_KEY: "",
+      GEMINI_API_KEY: "",
     },
   },
 });

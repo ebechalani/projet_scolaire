@@ -18,6 +18,13 @@ Ce dépôt contient les **trois lots** du cahier des charges.
   annuel, recherche dans les archives, archivage par année et duplication d'un
   projet.
 
+Depuis la relecture de la plateforme en réunion d'équipe se sont ajoutés : les
+**événements de l'établissement** et leur programme chronologique, la **liste de
+contrôle** préparée d'office à partir de la fiche, le dépôt d'une fiche dont la
+**date reste à confirmer**, les compétences et les besoins de communication à
+cocher, le **visa de la vie scolaire** dans les circuits, et un second
+connecteur d'IA, **Gemini** (voir [`docs/agent-ia.md`](docs/agent-ia.md)).
+
 Ce qui reste à faire figure dans la [feuille de route](#feuille-de-route).
 
 ## Sommaire
@@ -206,6 +213,22 @@ Parcours conseillé (ouvrez une fenêtre de navigation privée par personne) :
     Archiver les dossiers clos*. Chez Karim, le dossier quitte *Fiches action*,
     reste dans *Archives* avec la mention « Archivé » et n'est plus modifiable.
     « Désarchiver » annule l'opération.
+20. **Nadine Khoury** : *Paramètres → Listes de référence*, ajoutez l'événement
+    « Semaine de la francophonie ». *Paramètres → Circuits de validation →
+    Ajouter une règle* : type « Action ou événement », étape 1 « Vie scolaire »
+    (libellé « Validation des dates »), étape 2 « Proviseur adjoint », étape 3
+    « Georges Nassar ». *Paramètres → Agent IA* indique « Non branché ».
+21. **Karim** : menu *Événements → Semaine de la francophonie → Nouvelle fiche
+    action*. Choisissez « Action ou événement », cochez une compétence, puis,
+    dans « Quoi ? », cochez **Date non encore connue** et indiquez « courant
+    mars ». Dans « Moyens », cochez « Affiche » et « Note d'information
+    interne ». Déposez : le récapitulatif annonce une validation de principe.
+22. **Sami Rahme** (vie scolaire), puis **Fadi Sleiman**, puis **Georges
+    Nassar** : chacun ne peut décider qu'à son tour, onglet *Validations*.
+23. **Karim** : onglet *Liste de contrôle*. Les propositions sont déjà là
+    (« Fixer la date de l'action », « Faire réaliser l'affiche »…) ; « Tout
+    accepter » les crée. Menu *Événements* : l'action figure sous « Date à
+    confirmer » ; « Rédiger le programme » propose le texte, sans IA.
 
 Ces étapes sont rejouées automatiquement par `npm run test:e2e`.
 
@@ -240,9 +263,11 @@ les bases utilisées (`…_test`, `…_e2e`) sont distinctes de la base de trava
 | Calcul des statistiques (comptage unique, coûts par devise, délais), CSV et protection contre les formules, rédaction du bilan annuel, contrôle des droits, recherche sans accents, retrait des métadonnées JPEG et PNG | `tests/unit/lot3.test.ts` |
 | Mise en ligne : chiffrement imposé pour une base hébergée (un paramètre de l'URL ne peut pas l'affaiblir), tâche planifiée en GET et POST (fermée sans jeton, jeton refusé dans l'adresse), contrôle du compte de l'application à la migration (absent, propriétaire, trop puissant) | `tests/unit/deploiement.test.ts`, `tests/integration/deploiement.test.ts` |
 | Rôle « Proviseur adjoint » : attribution et retrait, étape de visa, lecture des dossiers déposés mais d'aucun brouillon, jamais de validation de sa propre demande, pas d'annulation, consultation du suivi de la vie scolaire sans saisie, isolation entre écoles, refus par la base d'un rôle inconnu | `tests/integration/proviseur-adjoint.test.ts` |
-| Scénarios 1 à 7 dans le navigateur : inscription, circuits, fiche, chevauchement, trois visas, documents, vérification, tâches, pièces, exports, liens directs entre écoles, période bloquée et dérogation, vie scolaire ; troisième lot : bilan, dépôt d'un média et droits, demande publiée par le service communication, statistiques, CSV, bilan annuel, duplication, archivage, liens directs refusés à l'école B | `tests/e2e/parcours.spec.ts` |
+| Import groupé de membres : lecture d'une liste collée, aperçu sans effet, autorisation des seules personnes cochées, droits existants inchangés, journal, expiration et abandon, réservé à l'administrateur local, isolation RLS entre écoles ; lecture d'un annuaire **simulé** (pagination, invités et sous-groupes écartés, plafond de 300, jeton jamais envoyé à un autre serveur) ; parcours complet par les routes (autorisations demandées, même compte et même organisation exigés, refus de consentement) | `tests/unit/import-membres.test.ts`, `tests/integration/import-membres.test.ts` |
+| Suites de la réunion de relecture : circuit « vie scolaire (dates) → proviseur adjoint → personne nommée du service financier », vie scolaire limitée à ses cycles et sans accès hors de ses étapes, jamais de visa sur sa propre demande ; fiche à date à confirmer (dépôt, absence du calendrier, réalisation refusée, révision puis circuit relancé) ; événements (rattachement, références d'une autre école écartées, regroupement chronologique, brouillons réservés à leur équipe, isolation entre écoles jusque dans la base) ; programme et liste de contrôle avec et sans IA, données transmises ; connecteur Gemini contre un service **simulé en local** (clé dans un en-tête, réponse JSON, refus expliqués, repli sans IA) | `tests/unit/suivi-reunion.test.ts`, `tests/integration/suivi-reunion.test.ts` |
+| Scénarios 1 à 7 dans le navigateur : inscription, circuits, fiche, chevauchement, trois visas, documents, vérification, tâches, pièces, exports, liens directs entre écoles, période bloquée et dérogation, vie scolaire ; troisième lot : bilan, dépôt d'un média et droits, demande publiée par le service communication, statistiques, CSV, bilan annuel, duplication, archivage, liens directs refusés à l'école B ; import d'une liste collée de membres ; suites de la réunion (événement et circuit paramétrés depuis l'interface, fiche à date à confirmer, trois visas dans l'ordre, liste de contrôle acceptée en une fois, programme de l'événement, refus à l'école B) | `tests/e2e/parcours.spec.ts` |
 
-Dernière exécution : 172 tests unitaires et d'intégration et 5 parcours de
+Dernière exécution : 236 tests unitaires et d'intégration et 7 parcours de
 navigateur réussis, typage, analyse statique et compilation de production sans
 erreur.
 
@@ -257,6 +282,11 @@ erreur.
   « introuvable » pour un dossier d'une autre école ou non autorisé.
 - Rôles locaux, autorisation nominative des membres, journal des changements de
   droits et des décisions.
+- **Import groupé de membres** (*Paramètres → Membres → Importer plusieurs
+  personnes*) : l'administrateur local colle une liste d'adresses, vérifie
+  l'aperçu, coche les personnes et choisit leurs rôles. Rien n'est autorisé
+  avant cette confirmation ; chaque personne reçoit ensuite sa propre
+  autorisation nominative, comme si elle avait été saisie à la main.
 - Calendrier (mois, semaine, liste ; liste par défaut sur mobile), compteurs,
   filtres, création depuis une date, distinction brouillon / prévisionnel /
   confirmé par symbole et bordure (pas par la seule couleur).
@@ -274,6 +304,32 @@ erreur.
   relance, révision d'une fiche validée, réalisation, annulation.
 - Interdiction de valider sa propre demande, y compris avec plusieurs rôles.
 - Notifications internes.
+
+Suites de la réunion de relecture :
+
+- **Événements de l'établissement** : l'administrateur local les saisit une fois
+  (*Paramètres → Listes de référence*), chaque fiche s'y rattache par un menu
+  déroulant, donc toujours sous le même nom. La page *Événements* regroupe les
+  actions de chacun dans l'ordre chronologique et rédige son **programme** ; le
+  calendrier se filtre par événement.
+- **Liste de contrôle** (onglet du dossier, ex-« Tâches ») : préparée d'office à
+  partir de ce que la fiche contient (transport, matériel, locaux, besoins de
+  communication cochés, cours perturbés, date à fixer…). L'équipe relit, modifie
+  ou écarte, puis accepte une à une ou **toutes d'un coup** ; rien n'existe et
+  personne n'est prévenu avant cet accord.
+- **Date à confirmer** : une fiche se dépose pour une validation de principe en
+  indiquant la période envisagée. Elle n'apparaît pas au calendrier et ne peut
+  pas être déclarée réalisée ; une fois la date fixée, l'équipe ouvre une
+  révision et la fiche repasse par le circuit.
+- **Fiche** : date de préparation choisie dans un calendrier, compétences et
+  besoins de communication à cocher (plusieurs choix), éléments pour la note
+  d'information interne repris dans la note au personnel et jamais dans les
+  documents des familles.
+- **Visa de la vie scolaire** : la vie scolaire (CPE) peut porter une étape d'un
+  circuit, par exemple « Validation des dates » en premier, avant le proviseur
+  adjoint puis le service financier ou une personne nommée de ce service.
+- **Paramètres → Agent IA** : état du branchement, ce qui est transmis, et essai
+  de connexion sans aucune donnée de l'établissement.
 
 Deuxième lot :
 
@@ -372,6 +428,20 @@ Deuxième lot :
   bibliothèque `oauth4webapi`). Elle est testée contre un émetteur simulé en
   local. Elle n'a **jamais été exercée contre Microsoft** : il faut pour cela
   l'enregistrement décrit dans [`docs/microsoft-entra.md`](docs/microsoft-entra.md).
+- **Import depuis un groupe Microsoft 365** : écrit contre Microsoft Graph
+  (lecture seule, autorisations déléguées `GroupMember.Read.All` et
+  `User.ReadBasic.All`, demandées uniquement pendant l'import). Vérifié par des
+  tests automatisés et dans le navigateur contre un annuaire **simulé en
+  local** ; **jamais exercé contre Microsoft**. Il exige que l'administrateur
+  Microsoft 365 de l'établissement accorde ces autorisations
+  ([`docs/microsoft-entra.md`](docs/microsoft-entra.md), section 5). Les boutons
+  n'apparaissent que si la connexion Microsoft est configurée.
+- **Connecteur Gemini** (Google) : écrit contre l'interface REST publique
+  (`generateContent`), vérifié par des tests automatisés contre un service
+  **simulé en local** ; **jamais appelé pour de vrai**. Le nom de modèle par
+  défaut, la disponibilité de l'offre gratuite depuis la région du serveur et
+  ses quotas ne peuvent être confirmés que par l'essai de connexion, avec votre
+  clé ([`docs/agent-ia.md`](docs/agent-ia.md)).
 - **Connecteur API Claude** (rédaction des documents, propositions de tâches,
   reformulation d'une sélection) : écrit avec le SDK officiel et couvert par le
   typage, mais **jamais appelé** (aucune clé n'était disponible, et les tests
@@ -412,7 +482,9 @@ Deuxième lot :
 2. Désigner le premier super-administrateur dans `PLATFORM_ADMINS`.
 3. Créer les comptes Vercel et Neon et y renseigner les variables, en suivant
    [`docs/deploiement-vercel-neon.md`](docs/deploiement-vercel-neon.md).
-4. Facultatif : une clé `ANTHROPIC_API_KEY` et `AI_PROVIDER=claude` pour l'agent IA.
+4. Facultatif : un agent IA, avec `AI_PROVIDER=gemini` et `GEMINI_API_KEY`, ou
+   `AI_PROVIDER=claude` et `ANTHROPIC_API_KEY` (guide et points d'attention :
+   [`docs/agent-ia.md`](docs/agent-ia.md)).
 5. Facultatif : un service d'envoi d'e-mails (`EMAIL_PROVIDER=smtp`, `SMTP_*`,
    `EMAIL_FROM`), puis l'activation dans *Paramètres → E-mails* de chaque
    établissement.
@@ -434,8 +506,9 @@ secret dans le dépôt ; `.env.local` est ignoré par git).
 | `DATABASE_MIGRATION_URL` | Connexion propriétaire, pour les migrations uniquement |
 | `DATABASE_SSL` | `require` pour une base hébergée ; vide : chiffré dès que la base n'est pas locale ; `disable` : jamais |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_AUTHORITY` | Connexion Microsoft 365 |
+| `MICROSOFT_GRAPH_URL` | Adresse de l'annuaire ; à laisser vide (sert aux tests, avec un annuaire simulé) |
 | `PLATFORM_ADMINS` | Super-administrateurs, sous la forme `organisation:personne` |
-| `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `AI_MODEL` | Agent IA (facultatif) |
+| `AI_PROVIDER`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `AI_MODEL` | Agent IA (facultatif) : `aucun`, `gemini` ou `claude` |
 | `EMAIL_PROVIDER`, `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | E-mails de notification (facultatif) |
 | `CRON_SECRET` | Jeton de la tâche planifiée `/api/cron` (facultatif, 16 caractères au moins) |
 | `AUTH_DEV_LOGIN` | Identités fictives, test local uniquement |
@@ -508,7 +581,13 @@ migration lourde.
 | Logos | Stockés en base, 300 Ko au plus chacun, type réel du fichier contrôlé, servis aux seuls membres connectés de l'établissement |
 | Devises | Totaux devise par devise, aucune conversion |
 | Fuseau | `Asia/Beirut` par défaut, modifiable par établissement |
-| Modèle d'IA | `claude-opus-5-5`, modifiable avec `AI_MODEL` |
+| Modèle d'IA | `gemini-flash-latest` avec Gemini, `claude-opus-5-5` avec Claude ; modifiable avec `AI_MODEL` |
+| Liste de contrôle | Proposée d'office quand elle est vide ; « Tout accepter » crée les tâches telles qu'affichées, sans responsable tant qu'il n'est pas choisi. L'accord d'un membre de l'équipe reste nécessaire |
+| Date à confirmer | Dépôt possible avec une période envisagée ; la fiche reste hors calendrier et ne peut pas être déclarée réalisée. La date se saisit en révision, ce qui relance le circuit |
+| Événements | Liste tenue par l'administrateur local. La page d'un événement ne montre que ce que le calendrier montre déjà (intitulé, créneau, classes, lieu) ; les brouillons n'y apparaissent que pour leur équipe et jamais dans le programme. Le programme est une proposition à copier : il n'est ni enregistré ni diffusé |
+| Visa de la vie scolaire | Limité aux cycles suivis, comme la direction de cycle. Hors des dossiers dont une étape lui est adressée, la vie scolaire n'ouvre pas les fiches et ne lit jamais les remarques du service financier |
+| Compétences | Liste à cocher tenue par l'administrateur local (vide au départ) ; un champ libre permet de préciser |
+| Besoins de communication | Six cases fixes : affiche, photos, vidéo, circulaire aux familles, note interne, publication |
 | Pièces jointes | Stockées dans PostgreSQL, derrière les mêmes politiques d'isolation ; 4 Mo par fichier, 25 par dossier ; pdf, docx, xlsx, pptx, odt, ods, png, jpg, txt, csv. Retrait possible tant que la fiche est modifiable. Un stockage objet privé pourra les remplacer sans changer l'interface |
 | Tâches | Gérées par l'équipe du projet ; le responsable et le validateur changent l'état ; le responsable voit sa tâche sans accéder au dossier |
 | Période bloquée | La dérogation est accordée par l'administrateur local, à une personne, pour une période. Une période limitée à des niveaux n'est qu'une alerte tant que la fiche ne désigne aucune classe |
@@ -529,6 +608,8 @@ migration lourde.
 | Archives | Dossiers réalisés, annulés ou refusés, et dossiers archivés. La recherche ne porte pas sur les notes internes |
 | Archivage par année | Décidé par l'administrateur local, qui ne voit que des nombres ; ne touche que les dossiers clos ; réversible |
 | Duplication | Réservée aux enseignants, pour un dossier qu'ils peuvent ouvrir ; les notes internes ne suivent que si la personne faisait partie de l'équipe d'origine |
+| Import groupé de membres | Réservé à l'administrateur local. 300 personnes au plus par import ; un groupe plus grand est refusé (l'application n'importe ni population entière ni liste d'élèves). Mêmes rôles pour toutes les personnes cochées, ajustables ensuite une à une ; une personne déjà autorisée n'est jamais modifiée. La liste lue est une proposition temporaire, propre à l'établissement : supprimée à l'import, à l'abandon, et au plus tard une heure après |
+| Groupe Microsoft 365 | Membres directs seulement (pas les sous-groupes) ; comptes invités d'une autre organisation écartés ; adresse retenue : l'identifiant de connexion. Le jeton Microsoft n'est ni enregistré ni journalisé ; l'annuaire lu doit être celui de l'organisation de l'établissement, par le compte de la personne connectée |
 | E-mails | Désactivés par défaut dans chaque établissement ; chaque membre peut les refuser pour lui-même |
 | Retards | Une seule notification par tâche en retard (une nouvelle si l'échéance est modifiée) ; contrôle quotidien |
 
@@ -560,6 +641,10 @@ Points d'attention :
   enregistrés dans la base. L'application a besoin de deux comptes : un
   propriétaire pour les migrations, et un compte applicatif sans privilège qui
   endosse `ps_app`. `db/init/00_roles.sql` ne sert qu'au développement local.
+- **API Gemini** (facultative) : offre **gratuite** avec quota journalier, sur
+  laquelle Google indique pouvoir utiliser les contenus envoyés pour améliorer
+  ses produits, et qui n'est pas proposée depuis toutes les régions ; au-delà,
+  offre **payante** à l'usage. Voir [`docs/agent-ia.md`](docs/agent-ia.md).
 - **API Claude** (facultative) : **facturée à l'usage**. Sans clé, l'application
   reste entièrement utilisable avec le gabarit « Généré sans IA ».
 - **Envoi d'e-mails** (facultatif) : un service SMTP est en général **payant**
@@ -584,6 +669,15 @@ validation en cas d'absence ; demande de dérogation déposée depuis la fiche
 (aujourd'hui, l'enseignant la demande à l'administration, qui l'accorde dans les
 paramètres) ; prise en compte du contenu des pièces jointes par « Vérifier le
 dossier ».
+
+**Demandes de la réunion de relecture, non développées** — un rôle
+« gestionnaire du calendrier » distinct de l'administrateur local (aujourd'hui,
+les périodes et les événements se gèrent avec le rôle d'administrateur local,
+que plusieurs personnes peuvent avoir) ; un agent IA qui apprend le style des
+courriers de l'établissement ; les vidéos dans la médiathèque (JPEG et PNG
+seulement) ; le dépôt d'un bilan ou de photos après l'archivage d'un dossier ;
+une application installable sur téléphone (le site s'utilise dans le navigateur
+du téléphone) ; un connecteur Copilot (voir [`docs/agent-ia.md`](docs/agent-ia.md)).
 
 **Évolutions réservées par le cahier des charges** — recherche de photos par
 description, sans identification des enfants (aujourd'hui, la médiathèque se

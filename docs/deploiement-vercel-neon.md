@@ -148,7 +148,7 @@ et que l'adresse de mise à jour est bien l'adresse directe.
 | `DATABASE_SSL` | `require` |
 | `APP_URL` | provisoirement `https://exemple.invalid` — corrigée à l'étape 7 |
 | `CRON_SECRET` | un second résultat de la commande de génération de l'étape 4 (relancez-la) |
-| `AI_PROVIDER` | `aucun` |
+| `AI_PROVIDER` | `aucun` (pour brancher Gemini ou Claude plus tard : [`agent-ia.md`](agent-ia.md)) |
 | `EMAIL_PROVIDER` | `aucun` |
 
 Ne définissez **jamais** `AUTH_DEV_LOGIN` : les identités fictives n'existent

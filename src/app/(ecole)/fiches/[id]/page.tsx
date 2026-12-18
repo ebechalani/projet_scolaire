@@ -8,6 +8,7 @@ import { Alert, Card, DefinitionList, Field } from "@/components/ui";
 import { formatAmount } from "@/domain/budget";
 import { formatInstant, formatPeriod } from "@/domain/dates";
 import { effectiveEndDate, fieldLabel } from "@/domain/fiche";
+import { datePendingText } from "@/domain/fiche-lecture";
 import { ACTION_TYPE_LABELS, BUDGET_STATUS_LABELS } from "@/domain/referentiel";
 import { asActor, hasRole } from "@/server/actor";
 import { loadDossier } from "@/server/dossier";
@@ -27,9 +28,12 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
     fiche.budgetStatus === "chiffre"
       ? budget.totals.map((t) => `${formatAmount(t.totalCents, t.currency)} (école ${formatAmount(t.schoolCents, t.currency)}, familles ${formatAmount(t.familiesCents, t.currency)})`).join("\n") || "Aucune ligne saisie"
       : BUDGET_STATUS_LABELS[fiche.budgetStatus];
-  const { tasks, documents } = await asActor(actor, async (db) => ({
+  const { tasks, documents, eventLabel } = await asActor(actor, async (db) => ({
     tasks: await listProjectTasks(db, actor, id),
     documents: await listDocuments(db, actor, id),
+    eventLabel: fiche.eventId
+      ? ((await db.maybeOne<{ label: string }>("select label from ref_items where school_id = $1 and id = $2", [actor.schoolId, fiche.eventId]))?.label ?? null)
+      : null,
   }));
   const toReview = documents.filter((d) => d.needsReview || d.findings.some((f) => f.level === "contradiction")).length;
   const aiEnabled = aiConfig().provider !== "aucun";
@@ -53,6 +57,15 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
         {core.status === "refusee" && lastDecision ? (
           <Alert tone="danger" title={`Demande refusée par ${lastDecision.decidedByName ?? "le responsable"}`}>
             <p className="whitespace-pre-line">Motif : {lastDecision.comment}</p>
+          </Alert>
+        ) : null}
+        {fiche.datePending && !["brouillon", "refusee", "annulee"].includes(core.status) ? (
+          <Alert tone="warning" title="Date à confirmer : validation de principe">
+            <p>
+              La date de cette action n&apos;est pas encore fixée{fiche.datePendingNote.trim() ? ` (période envisagée : ${fiche.datePendingNote.trim()})` : ""}. Les visas
+              portent sur le principe de l&apos;action. Une fois la date arrêtée, l&apos;équipe ouvre une révision pour la saisir : la fiche repasse alors par le
+              circuit de validation, et l&apos;action n&apos;apparaît au calendrier qu&apos;à ce moment-là.
+            </p>
           </Alert>
         ) : null}
         {core.status === "en_revision" ? (
@@ -107,7 +120,8 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
             items={[
               { term: "Type d'action", value: fiche.actionType ? ACTION_TYPE_LABELS[fiche.actionType] : "" },
               { term: "Organisateur", value: core.organizerName },
-              { term: "Date et horaires", value: formatPeriod(fiche.startDate, effectiveEndDate(fiche), fiche.startTime, fiche.endTime) },
+              { term: "Date et horaires", value: fiche.datePending ? datePendingText(fiche) : formatPeriod(fiche.startDate, effectiveEndDate(fiche), fiche.startTime, fiche.endTime) },
+              ...(eventLabel ? [{ term: "Événement", value: <Link href={`/evenements/${fiche.eventId}`} className="link">{eventLabel}</Link> }] : []),
               { term: fieldLabel("location", fiche.actionType), value: fiche.location },
               { term: "Classes et groupes", value: [classNames.join(", "), fiche.groupes].filter(Boolean).join("\n") },
               { term: "Effectif prévisionnel", value: fiche.headcount !== null ? `${fiche.headcount} élèves` : "" },
@@ -136,9 +150,9 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
               </li>
               <li>
                 <Link href={`/fiches/${id}/taches?proposer=agent#propositions`} className="btn-secondary w-full justify-center">
-                  Proposer les tâches
+                  Préparer la liste de contrôle
                 </Link>
-                <p className="hint">Des propositions à relire : rien n&apos;est attribué sans votre accord.</p>
+                <p className="hint">Les tâches sont déduites de la fiche. À relire : rien n&apos;est attribué sans votre accord.</p>
               </li>
               <li>
                 <Link href={`/fiches/${id}/documents?verification=1#verification`} className="btn-secondary w-full justify-center">
@@ -157,7 +171,7 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
 
         {tasks.tasks.length > 0 ? (
           <Card
-            title="Tâches"
+            title="Liste de contrôle"
             actions={
               <Link href={`/fiches/${id}/taches`} className="link text-sm">
                 Voir la liste

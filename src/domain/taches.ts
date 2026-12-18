@@ -2,7 +2,7 @@
 
 import { addDays, isIsoDate } from "./dates";
 import type { FicheData } from "./fiche";
-import { ROLES, type ActionType, type Role, type TaskStatus } from "./referentiel";
+import { COMMUNICATION_NEED_LABELS, ROLES, type ActionType, type CommunicationNeed, type Role, type TaskStatus } from "./referentiel";
 
 /**
  * Proposition de tâche. Ce n'est PAS une tâche : rien n'est enregistré et
@@ -25,6 +25,8 @@ export type TaskTemplate = {
   role: Role | null;
 };
 
+const COMMUNICATION_NEED_KEYS = Object.keys(COMMUNICATION_NEED_LABELS) as CommunicationNeed[];
+
 /** Échéance calculée à partir de la date de l'action : jamais inventée. */
 export function dueDateFrom(reference: string | null, daysBefore: number | null): string | null {
   if (!reference || !isIsoDate(reference) || daysBefore === null) return null;
@@ -32,6 +34,16 @@ export function dueDateFrom(reference: string | null, daysBefore: number | null)
 }
 
 const filled = (value: string | null | undefined) => !!value && value.trim() !== "";
+
+/** Une tâche par besoin de communication coché dans la fiche. */
+const COMMUNICATION_TASKS: Record<CommunicationNeed, { title: string; description: string; daysBefore: number; role: Role | null }> = {
+  affiche: { title: "Faire réaliser l'affiche", description: "Transmettre au service communication le titre, la date, le lieu et le public.", daysBefore: 14, role: "communication" },
+  photos: { title: "Prévoir les photos le jour de l'action", description: "Convenir du créneau avec le service communication et vérifier les autorisations de diffusion.", daysBefore: 5, role: "communication" },
+  video: { title: "Prévoir la captation vidéo", description: "Convenir du créneau et du lieu avec le service communication ; vérifier les autorisations de diffusion.", daysBefore: 7, role: "communication" },
+  circulaire_familles: { title: "Préparer la circulaire d'information aux familles", description: "La rédiger dans l'onglet « Documents », puis la faire relire avant diffusion.", daysBefore: 14, role: null },
+  note_interne: { title: "Préparer la note d'information interne", description: "La rédiger dans l'onglet « Documents », puis la faire relire avant diffusion aux équipes.", daysBefore: 7, role: null },
+  site_reseaux: { title: "Préparer la publication (site, réseaux sociaux)", description: "Transmettre un court texte et les photos retenues au service communication.", daysBefore: -3, role: "communication" },
+};
 
 /**
  * Propositions déterministes tirées de la fiche. Utilisées quand aucun
@@ -43,6 +55,15 @@ export function proposeTasksLocally(f: FicheData): TaskProposal[] {
   const proposals: TaskProposal[] = [];
   const add = (title: string, description: string, daysBefore: number | null, role: Role | null = null, reference = start) =>
     proposals.push({ title, description, dueDate: dueDateFrom(reference, daysBefore), role });
+
+  if (f.datePending) {
+    add(
+      "Fixer la date de l'action",
+      `${filled(f.datePendingNote) ? `Période envisagée : ${f.datePendingNote.trim()}. ` : ""}Une fois la date arrêtée avec la vie scolaire, ouvrir une révision de la fiche pour la saisir.`,
+      null,
+      "vie_scolaire",
+    );
+  }
 
   if (type === "voyage" && f.reunionParents === "oui") {
     const meeting = f.reunionDate;
@@ -72,6 +93,19 @@ export function proposeTasksLocally(f: FicheData): TaskProposal[] {
   }
   if (f.perturbations.length > 0 || filled(f.coursPerturbes)) {
     add("Faire le point avec la vie scolaire sur les cours perturbés", "Vérifier les créneaux concernés et les besoins de remplacement.", 7, "vie_scolaire");
+  }
+  if (filled(f.locaux)) add("Réserver et préparer les locaux", f.locaux.trim(), 7);
+  const needs = COMMUNICATION_NEED_KEYS.filter((need) => f.communicationNeeds.includes(need));
+  for (const need of needs) {
+    // La circulaire des sorties et voyages est déjà couverte par la tâche de diffusion ci-dessus.
+    if (need === "circulaire_familles" && (type === "sortie" || type === "voyage")) continue;
+    const task = COMMUNICATION_TASKS[need];
+    const details = need === "note_interne" && filled(f.infoInterne) ? `${task.description}
+Éléments à y faire figurer : ${f.infoInterne.trim()}` : task.description;
+    add(task.title, details, task.daysBefore, task.role);
+  }
+  if (!needs.includes("note_interne") && filled(f.infoInterne)) {
+    add(COMMUNICATION_TASKS.note_interne.title, `Éléments à y faire figurer : ${f.infoInterne.trim()}`, 7);
   }
   if (filled(f.communication)) {
     add("Transmettre les éléments au service communication", f.communication.trim(), 5, "communication");

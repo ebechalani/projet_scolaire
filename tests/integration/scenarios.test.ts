@@ -301,6 +301,7 @@ describe("Scénarios 3 à 5 — « Visite du musée des sciences »", () => {
     const seen: string[] = [];
     const fake: AiProvider = {
       model: "modele-de-test",
+      async ping() {},
       async writeDocument(_kind, data) {
         seen.push(JSON.stringify(data));
         return "Madame, Monsieur, la classe de 4e B visitera le musée des sciences. Participation : 10 USD par élève. Coupon-réponse.";

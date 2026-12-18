@@ -25,6 +25,7 @@ export default async function SchoolLayout({ children }: { children: ReactNode }
   const links = [
     { href: "/accueil", label: "Calendrier" },
     { href: "/fiches", label: "Fiches action" },
+    { href: "/evenements", label: "Événements" },
     { href: "/taches", label: tasks.open > 0 ? `Mes tâches (${tasks.open})` : "Mes tâches" },
     ...(vieScolaire ? [{ href: "/vie-scolaire", label: disruptions > 0 ? `Vie scolaire (${disruptions})` : "Vie scolaire" }] : []),
     ...(communication ? [{ href: "/communication", label: requests > 0 ? `Communication (${requests})` : "Communication" }] : []),

@@ -15,6 +15,8 @@ export type StaffFacts = {
   remplacements: string;
   materiel: string;
   locaux: string;
+  /** « Éléments pour la note d'information interne » saisis dans la fiche. */
+  infoInterne: string;
 };
 
 export type DocumentFacts = CirculaireFacts & {
@@ -82,6 +84,11 @@ export function renderStaffNoteTemplate(facts: DocumentFacts): string {
   lines.push(`Organisation : ${orBlank(facts.organizerName)}`);
   lines.push(`Accompagnateurs : ${s.accompagnateurs.length > 0 ? s.accompagnateurs.join(", ") : A_COMPLETER}`);
   if (s.intervenants) lines.push(`Intervenants extérieurs : ${s.intervenants}`);
+  if (s.infoInterne) {
+    lines.push("");
+    lines.push("Informations pour les équipes :");
+    lines.push(s.infoInterne);
+  }
   lines.push("");
   lines.push("Cours perturbés :");
   if (s.perturbations.length > 0) for (const p of s.perturbations) lines.push(`- ${p}`);

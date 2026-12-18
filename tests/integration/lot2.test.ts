@@ -98,6 +98,7 @@ const notificationsOf = (actor: Actor) => asActor(actor, (db) => listNotificatio
 function fakeProvider(overrides: Partial<AiProvider> = {}): AiProvider {
   return {
     model: "modele-de-test",
+    async ping() {},
     async writeDocument() {
       return "Texte de test suffisamment long pour être accepté comme proposition de document.";
     },

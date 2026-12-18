@@ -61,15 +61,34 @@ export function isPlatformAdminIdentity(tenantId: string, objectId: string): boo
   return platformAdminIdentities().has(`${tenantId}:${objectId}`.toLowerCase());
 }
 
-export type AiConfig = { provider: "claude"; apiKey: string; model?: string } | { provider: "aucun" };
+export type AiConfig =
+  | { provider: "claude"; apiKey: string; model?: string }
+  | { provider: "gemini"; apiKey: string; model?: string }
+  | { provider: "aucun" };
 
 export function aiConfig(): AiConfig {
   const provider = (read("AI_PROVIDER") ?? "aucun").toLowerCase();
-  const apiKey = read("ANTHROPIC_API_KEY");
   // Pendant les tests automatisés, aucun envoi externe n'est autorisé.
   if (process.env.NODE_ENV === "test") return { provider: "aucun" };
-  if (provider === "claude" && apiKey) return { provider: "claude", apiKey, model: read("AI_MODEL") };
+  const model = read("AI_MODEL");
+  if (provider === "claude") {
+    const apiKey = read("ANTHROPIC_API_KEY");
+    if (apiKey) return { provider: "claude", apiKey, model };
+  }
+  if (provider === "gemini") {
+    const apiKey = read("GEMINI_API_KEY");
+    if (apiKey) return { provider: "gemini", apiKey, model };
+  }
   return { provider: "aucun" };
+}
+
+/** Fournisseur demandé mais sans clé : à signaler à l'administrateur plutôt que de se taire. */
+export function aiMisconfigured(): string | null {
+  const provider = (read("AI_PROVIDER") ?? "aucun").toLowerCase();
+  if (provider === "claude" && !read("ANTHROPIC_API_KEY")) return "AI_PROVIDER vaut « claude » mais ANTHROPIC_API_KEY n'est pas défini.";
+  if (provider === "gemini" && !read("GEMINI_API_KEY")) return "AI_PROVIDER vaut « gemini » mais GEMINI_API_KEY n'est pas défini.";
+  if (!["aucun", "claude", "gemini"].includes(provider)) return `AI_PROVIDER vaut « ${provider.slice(0, 30)} » : valeur inconnue (aucun, claude ou gemini).`;
+  return null;
 }
 
 export function databaseUrl(): string {

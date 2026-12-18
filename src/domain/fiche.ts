@@ -6,6 +6,8 @@ import { isIsoDate, normalizeTime } from "./dates";
 import {
   ACTION_TYPES,
   BUDGET_STATUSES,
+  COMMUNICATION_NEEDS,
+  type CommunicationNeed,
   FORMATIONS,
   NATURES,
   type ActionType,
@@ -40,6 +42,9 @@ export type FicheData = {
   nature: Nature | null;
   natureAutre: string;
   schoolYearId: string | null;
+  /** Événement de l'établissement auquel l'action se rattache (liste paramétrée). */
+  eventId: string | null;
+  /** Date à laquelle la fiche est préparée (AAAA-MM-JJ ; texte libre dans les fiches anciennes). */
   preparation: string;
   coorganizerIds: string[];
   disciplineIds: string[];
@@ -51,6 +56,7 @@ export type FicheData = {
   pathIds: string[];
   odd: number[];
   objectifs: string;
+  competenceIds: string[];
   competences: string;
   indicateurs: string;
   // Pour qui ?
@@ -68,6 +74,10 @@ export type FicheData = {
   endDate: string | null;
   startTime: string | null;
   endTime: string | null;
+  /** La date n'est pas encore connue : dépôt pour validation de principe. */
+  datePending: boolean;
+  /** Période envisagée, tant que la date n'est pas fixée. */
+  datePendingNote: string;
   programme: string;
   // Champs propres au type d'action
   equipe: string;
@@ -86,7 +96,10 @@ export type FicheData = {
   locaux: string;
   besoinsFinanciers: string;
   pieces: string;
+  communicationNeeds: CommunicationNeed[];
   communication: string;
+  /** Éléments à faire figurer dans la note d'information interne aux équipes. */
+  infoInterne: string;
   coursPerturbes: string;
   perturbations: Perturbation[];
   remplacements: string;
@@ -106,6 +119,7 @@ export function emptyFiche(): FicheData {
     nature: null,
     natureAutre: "",
     schoolYearId: null,
+    eventId: null,
     preparation: "",
     coorganizerIds: [],
     disciplineIds: [],
@@ -115,6 +129,7 @@ export function emptyFiche(): FicheData {
     pathIds: [],
     odd: [],
     objectifs: "",
+    competenceIds: [],
     competences: "",
     indicateurs: "",
     classIds: [],
@@ -130,6 +145,8 @@ export function emptyFiche(): FicheData {
     endDate: null,
     startTime: null,
     endTime: null,
+    datePending: false,
+    datePendingNote: "",
     programme: "",
     equipe: "",
     reservations: "",
@@ -146,7 +163,9 @@ export function emptyFiche(): FicheData {
     locaux: "",
     besoinsFinanciers: "",
     pieces: "",
+    communicationNeeds: [],
     communication: "",
+    infoInterne: "",
     coursPerturbes: "",
     perturbations: [],
     remplacements: "",
@@ -201,6 +220,7 @@ export const ficheSchema = z.object({
   nature: z.enum(NATURES).nullable().default(null),
   natureAutre: text(200),
   schoolYearId: uuid.nullable().default(null),
+  eventId: uuid.nullable().default(null),
   preparation: text(500),
   coorganizerIds: z.array(uuid).max(30).default([]),
   disciplineIds: z.array(uuid).max(30).default([]),
@@ -210,6 +230,7 @@ export const ficheSchema = z.object({
   pathIds: z.array(uuid).max(30).default([]),
   odd: z.array(z.number().int().min(1).max(17)).max(17).default([]),
   objectifs: text(5000),
+  competenceIds: z.array(uuid).max(40).default([]),
   competences: text(5000),
   indicateurs: text(5000),
   classIds: z.array(uuid).max(100).default([]),
@@ -229,6 +250,8 @@ export const ficheSchema = z.object({
   endDate: isoDate.default(null),
   startTime: time.default(null),
   endTime: time.default(null),
+  datePending: z.boolean().default(false),
+  datePendingNote: text(300),
   programme: text(20000),
   equipe: text(5000),
   reservations: text(5000),
@@ -245,7 +268,9 @@ export const ficheSchema = z.object({
   locaux: text(5000),
   besoinsFinanciers: text(5000),
   pieces: text(5000),
+  communicationNeeds: z.array(z.enum(COMMUNICATION_NEEDS)).max(COMMUNICATION_NEEDS.length).default([]),
   communication: text(5000),
+  infoInterne: text(5000),
   coursPerturbes: text(5000),
   perturbations: z.array(perturbationSchema).max(60).default([]),
   remplacements: text(5000),
@@ -311,7 +336,10 @@ export const FIELD_LABELS: Partial<Record<FicheField, string>> = {
   actionType: "Type d'action",
   nature: "Nature de l'action",
   schoolYearId: "Année scolaire",
-  preparation: "Date de préparation",
+  eventId: "Événement de l'établissement",
+  preparation: "Date de préparation de la fiche",
+  datePending: "Date à confirmer",
+  datePendingNote: "Période envisagée",
   coorganizerIds: "Coorganisateurs",
   disciplineIds: "Disciplines",
   justification: "Pourquoi cette action ?",
@@ -320,7 +348,8 @@ export const FIELD_LABELS: Partial<Record<FicheField, string>> = {
   pathIds: "Parcours visés",
   odd: "Objectifs de développement durable (ODD)",
   objectifs: "Objectifs de l'action",
-  competences: "Compétences travaillées",
+  competenceIds: "Compétences travaillées",
+  competences: "Compétences travaillées (précisions)",
   indicateurs: "Critères d'évaluation",
   classIds: "Classes",
   groupes: "Groupes ou précisions",
@@ -330,7 +359,7 @@ export const FIELD_LABELS: Partial<Record<FicheField, string>> = {
   description: "Descriptif",
   roomId: "Salle réservée",
   programme: "Programme",
-  equipe: "Composition de l'équipe",
+  equipe: "Répartition des rôles dans l'équipe",
   reservations: "Réservations à prévoir",
   meetingPoint: "Lieu de rendez-vous",
   etapes: "Étapes jour par jour",
@@ -344,7 +373,9 @@ export const FIELD_LABELS: Partial<Record<FicheField, string>> = {
   locaux: "Locaux",
   besoinsFinanciers: "Moyens financiers nécessaires",
   pieces: "Pièces utiles",
-  communication: "Besoins de communication",
+  communicationNeeds: "Besoins de communication",
+  communication: "Besoins de communication (précisions)",
+  infoInterne: "Éléments pour la note d'information interne",
   coursPerturbes: "Cours perturbés (précisions)",
   perturbations: "Cours perturbés",
   remplacements: "Remplacements à prévoir",
@@ -352,7 +383,7 @@ export const FIELD_LABELS: Partial<Record<FicheField, string>> = {
   formationDetail: "Précisions sur la formation",
   budgetStatus: "Budget",
   budgetLines: "Lignes de budget",
-  notesInternes: "Notes internes",
+  notesInternes: "Remarques internes",
 };
 
 // ── Étapes du formulaire ─────────────────────────────────────────────────────
@@ -397,14 +428,23 @@ export function checkCompleteness(f: FicheData, budget: BudgetSummary): Missing[
   }
 
   if (blank(f.description)) add("description", "quoi", "Rédigez le descriptif de l'action.");
-  if (!f.startDate) add("startDate", "quoi", `Indiquez la ${fieldLabel("startDate", type).toLowerCase()}.`);
+  // Date non encore connue : la fiche peut être déposée pour une validation de
+  // principe, à condition de dire quelle période est envisagée.
+  const pending = f.datePending;
+  if (pending && blank(f.datePendingNote)) {
+    add("datePendingNote", "quoi", "Indiquez la période envisagée (par exemple « courant janvier »).");
+  }
+  if (pending && f.startDate) {
+    add("datePending", "quoi", "Une date est saisie : décochez « Date non encore connue », ou effacez la date.");
+  }
+  if (!pending && !f.startDate) add("startDate", "quoi", `Indiquez la ${fieldLabel("startDate", type).toLowerCase()}, ou cochez « Date non encore connue ».`);
 
   const endDate = fieldApplies("endDate", type) ? f.endDate : null;
-  if (type === "voyage" && !f.endDate) add("endDate", "quoi", "Indiquez la date de retour du voyage.");
+  if (!pending && type === "voyage" && !f.endDate) add("endDate", "quoi", "Indiquez la date de retour du voyage.");
   if (f.startDate && endDate && endDate < f.startDate) {
     add("endDate", "quoi", "La date de fin précède la date de début.");
   }
-  if (type && type !== "voyage") {
+  if (!pending && type && type !== "voyage") {
     if (!f.startTime) add("startTime", "quoi", `Indiquez l'${fieldLabel("startTime", type).toLowerCase()}.`);
     if (!f.endTime) add("endTime", "quoi", `Indiquez l'${fieldLabel("endTime", type).toLowerCase()}.`);
   }
@@ -421,9 +461,6 @@ export function checkCompleteness(f: FicheData, budget: BudgetSummary): Missing[
     add("location", "quoi", `Indiquez ${type === "sortie" || type === "voyage" ? "la destination" : "le lieu"}.`);
   }
 
-  if (type === "evenement" && blank(f.equipe)) {
-    add("equipe", "quoi", "Précisez la composition de l'équipe.");
-  }
   if (type === "sortie" || type === "voyage") {
     if (blank(f.transport)) add("transport", "quoi", "Précisez le transport.");
     if (blank(f.meetingPoint)) add("meetingPoint", "quoi", "Précisez le lieu de rendez-vous.");
@@ -471,6 +508,11 @@ export function checkCompleteness(f: FicheData, budget: BudgetSummary): Missing[
 /** Avertissements non bloquants affichés dans le récapitulatif. */
 export function completenessWarnings(f: FicheData): string[] {
   const warnings: string[] = [];
+  if (f.datePending) {
+    warnings.push(
+      "La date n'est pas encore connue : la fiche sera examinée pour une validation de principe. Une fois la date fixée, ouvrez une révision pour la saisir : la fiche repassera par le circuit de validation.",
+    );
+  }
   if (f.budgetStatus === "inconnu") {
     warnings.push(
       "Le montant n'est pas encore connu : le dossier pourra être soumis à un examen explicite au lieu d'un circuit automatique.",

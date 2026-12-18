@@ -36,7 +36,8 @@ export async function createFicheAction(_state: ActionState, form: FormData): Pr
   const actor = await requireActor();
   let id = "";
   const result = await act(async () => {
-    id = await asActor(actor, (db) => createDraft(db, actor, { title: text(form, "title"), startDate: text(form, "startDate") || null }));
+    id = await asActor(actor, (db) => createDraft(db, actor, { title: text(form, "title"), startDate: text(form, "startDate") || null, eventId: text(form, "eventId") || null }),
+    );
   });
   if (id) redirect(dossier(id, "fiche"));
   return result;
