@@ -14,6 +14,7 @@ const LINKS = [
   { href: "/parametres/calendrier", label: "Périodes du calendrier" },
   { href: "/parametres/modeles", label: "Modèles de tâches" },
   { href: "/parametres/emails", label: "E-mails" },
+  { href: "/parametres/ia", label: "Agent IA" },
 ];
 
 export function SettingsNav() {

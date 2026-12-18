@@ -52,5 +52,6 @@ export function documentPayload(kind: DocumentKind, facts: DocumentFacts): Recor
     remplacements_a_prevoir: facts.staff.remplacements,
     materiel: facts.staff.materiel,
     locaux: facts.staff.locaux,
+    informations_pour_les_equipes: facts.staff.infoInterne,
   };
 }

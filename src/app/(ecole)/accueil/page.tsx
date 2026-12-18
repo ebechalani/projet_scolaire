@@ -58,6 +58,7 @@ function EventChip({ event, day, detailed = false }: { event: CalendarEvent; day
   const description = [
     style.short,
     event.actionType ? ACTION_TYPE_LABELS[event.actionType] : null,
+    event.eventLabel,
     event.classNames.join(", ") || null,
     event.location,
     event.organizerName,
@@ -95,7 +96,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const anchor = isIsoDate(get("date")) ? get("date") : today;
   const explicitView = (["mois", "semaine", "liste"] as View[]).find((v) => v === get("vue")) ?? null;
   const view: View = explicitView ?? "mois";
-  const filters = { levelId: get("niveau"), classId: get("classe"), actionType: get("type"), kind: get("etat") };
+  const filters = { levelId: get("niveau"), classId: get("classe"), actionType: get("type"), kind: get("etat"), eventId: get("evenement") };
   const canCreate = hasRole(actor, "enseignant");
 
   const anchorDate = parseIso(anchor);
@@ -152,7 +153,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   const href = (changes: Record<string, string>) => {
     const next = new URLSearchParams();
-    const current: Record<string, string> = { vue: explicitView ?? "", date: get("date"), niveau: filters.levelId, classe: filters.classId, type: filters.actionType, etat: filters.kind };
+    const current: Record<string, string> = { vue: explicitView ?? "", date: get("date"), niveau: filters.levelId, classe: filters.classId, type: filters.actionType, etat: filters.kind, evenement: filters.eventId };
     for (const [key, value] of Object.entries({ ...current, ...changes })) if (value) next.set(key, value);
     const query = next.toString();
     return query ? `/accueil?${query}` : "/accueil";
@@ -179,6 +180,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   ].slice(0, 6);
   const counterViews: Exclude<ListView, "toutes">[] = ["mes-fiches", "a-valider", "en-cours", "a-completer", "validees"];
   const levelName = (id: string) => refs.levels.find((l) => l.id === id)?.name ?? "";
+  const schoolEvents = refs.items.filter((i) => i.kind === "evenement" && (i.active || i.id === filters.eventId));
 
   const agenda = (
     <div className="space-y-4">
@@ -320,6 +322,19 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 ))}
               </select>
             </label>
+            {schoolEvents.length > 0 ? (
+              <label>
+                <span className="label">Événement</span>
+                <select name="evenement" defaultValue={filters.eventId} className="input">
+                  <option value="">Tous</option>
+                  {schoolEvents.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             <label>
               <span className="label">Statut</span>
               <select name="etat" defaultValue={filters.kind} className="input">

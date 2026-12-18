@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { saveFicheAction, submitFicheAction } from "@/app/actions/projects";
 import { ConflictList, PeriodList } from "@/components/dossier-alerts";
 import { computeBudget, formatAmount, type BudgetLineInput } from "@/domain/budget";
-import { formatPeriod } from "@/domain/dates";
+import { formatDateLong, formatPeriod, isIsoDate } from "@/domain/dates";
 import {
   checkCompleteness,
   completenessWarnings,
@@ -23,6 +23,8 @@ import {
   ACTION_TYPE_LABELS,
   ACTION_TYPES,
   BUDGET_STATUS_LABELS,
+  COMMUNICATION_NEED_LABELS,
+  COMMUNICATION_NEEDS,
   FORMATION_LABELS,
   FORMATIONS,
   NATURE_LABELS,
@@ -41,6 +43,8 @@ export type FicheFormOptions = {
   axes: Option[];
   objectifsPE: Option[];
   parcours: Option[];
+  competences: Option[];
+  evenements: Option[];
   salles: Option[];
   currencies: string[];
   teachers: Option[];
@@ -268,7 +272,7 @@ export function FicheForm({
     );
   const dateOrTime = (field: NullableTextField, kind: "date" | "time", opts: { hint?: ReactNode } = {}) =>
     wrap(field, <input id={`f-${field}`} type={kind} className="input" value={fiche[field] ?? ""} onChange={(e) => set(field, e.target.value || null)} aria-invalid={missingFor(field) ? true : undefined} />, opts);
-  const checks = (field: "coorganizerIds" | "disciplineIds" | "axisIds" | "peObjectiveIds" | "pathIds" | "accompanistIds", choices: Option[], opts: { hint?: ReactNode; empty: string }) =>
+  const checks = (field: "coorganizerIds" | "disciplineIds" | "axisIds" | "peObjectiveIds" | "pathIds" | "competenceIds" | "accompanistIds", choices: Option[], opts: { hint?: ReactNode; empty: string }) =>
     wrap(
       field,
       choices.length === 0 ? (
@@ -362,8 +366,39 @@ export function FicheForm({
               ))}
             </select>,
           )}
-          {input("preparation", { hint: "Par exemple : « janvier 2027 » ou « du 11 au 22 janvier »." })}
+          {wrap(
+            "preparation",
+            <input
+              id="f-preparation"
+              type="date"
+              className="input"
+              value={isIsoDate(fiche.preparation) ? fiche.preparation : ""}
+              onChange={(e) => set("preparation", e.target.value)}
+            />,
+            {
+              hint:
+                fiche.preparation && !isIsoDate(fiche.preparation)
+                  ? `Valeur saisie auparavant : « ${fiche.preparation} ». Choisissez une date pour la remplacer.`
+                  : "Jour où vous préparez cette fiche, et non la date de l'action.",
+            },
+          )}
         </div>
+        {wrap(
+          "eventId",
+          options.evenements.length === 0 ? (
+            <p className="text-sm text-slate-600">Aucun événement n&apos;est paramétré pour l&apos;instant : l&apos;administrateur local les saisit en début d&apos;année.</p>
+          ) : (
+            <select id="f-eventId" className="input" value={fiche.eventId ?? ""} onChange={(e) => set("eventId", e.target.value || null)}>
+              <option value="">Aucun : action indépendante</option>
+              {options.evenements.map((ev) => (
+                <option key={ev.id} value={ev.id}>
+                  {ev.label}
+                </option>
+              ))}
+            </select>
+          ),
+          { label: "Cette action fait-elle partie d'un événement de l'établissement ?", hint: "Toutes les actions rattachées au même événement sont regroupées dans son programme." },
+        )}
         <div>
           <p className="label">Organisateur</p>
           <p className="text-sm text-slate-900">{organizerName}</p>
@@ -381,7 +416,8 @@ export function FicheForm({
         {checks("axisIds", options.axes, { empty: "L'administrateur local n'a pas encore saisi les axes du projet d'établissement." })}
         {checks("peObjectiveIds", options.objectifsPE, { empty: "L'administrateur local n'a pas encore saisi les objectifs du projet d'établissement." })}
         {area("objectifs", { rows: 4 })}
-        {area("competences")}
+        {checks("competenceIds", options.competences, { empty: "L'administrateur local n'a pas encore saisi la liste des compétences : précisez-les ci-dessous." })}
+        {area("competences", { rows: 2, hint: "Facultatif : pour préciser ou compléter les cases cochées." })}
         {checks("pathIds", options.parcours, { empty: "Aucun parcours éducatif n'est paramétré." })}
         {wrap(
           "odd",
@@ -448,12 +484,39 @@ export function FicheForm({
           </p>
         ) : null}
         {area("description", { rows: 4 })}
-        <div className="grid gap-5 sm:grid-cols-2">
-          {dateOrTime("startDate", "date")}
-          {fieldApplies("endDate", type) ? dateOrTime("endDate", "date") : null}
-          {dateOrTime("startTime", "time")}
-          {dateOrTime("endTime", "time")}
-        </div>
+        {wrap(
+          "datePending",
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              id="f-datePending"
+              type="checkbox"
+              className="mt-1"
+              checked={fiche.datePending}
+              onChange={(e) =>
+                setFiche((f) =>
+                  e.target.checked
+                    ? { ...f, datePending: true, startDate: null, endDate: null, startTime: null, endTime: null }
+                    : { ...f, datePending: false, datePendingNote: "" },
+                )
+              }
+            />
+            <span>
+              <strong>Date non encore connue</strong> — la fiche est déposée pour une validation de principe ; la date sera saisie puis validée plus
+              tard.
+            </span>
+          </label>,
+          { label: "Date de l'action", group: true },
+        )}
+        {fiche.datePending ? (
+          input("datePendingNote", { maxLength: 300, hint: "Par exemple : « courant janvier » ou « semaine de la francophonie »." })
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2">
+            {dateOrTime("startDate", "date")}
+            {fieldApplies("endDate", type) ? dateOrTime("endDate", "date") : null}
+            {dateOrTime("startTime", "time")}
+            {dateOrTime("endTime", "time")}
+          </div>
+        )}
         <div className="grid gap-5 sm:grid-cols-2">
           {fieldApplies("roomId", type)
             ? wrap(
@@ -501,8 +564,28 @@ export function FicheForm({
           {area("informatique", { rows: 2 })}
           {area("locaux", { rows: 2 })}
           {area("besoinsFinanciers", { rows: 2, hint: "En quelques mots ; le chiffrage se fait dans la rubrique « Budget »." })}
-          {area("communication", { rows: 2 })}
           {area("pieces", { rows: 2, hint: "Citez les pièces utiles (devis, programme…). Les fichiers se joignent dans l'onglet « Documents » du dossier." })}
+        </div>
+        {wrap(
+          "communicationNeeds",
+          <div id="f-communicationNeeds" role="group" aria-labelledby="l-communicationNeeds" className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+            {COMMUNICATION_NEEDS.map((need) => (
+              <label key={need} className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={fiche.communicationNeeds.includes(need)}
+                  onChange={(e) => set("communicationNeeds", e.target.checked ? [...fiche.communicationNeeds, need] : fiche.communicationNeeds.filter((n) => n !== need))}
+                />
+                {COMMUNICATION_NEED_LABELS[need]}
+              </label>
+            ))}
+          </div>,
+          { group: true, hint: "Plusieurs choix possibles. Chaque besoin coché devient une tâche proposée dans la liste de contrôle du dossier." },
+        )}
+        <div className="grid gap-5 sm:grid-cols-2">
+          {area("communication", { rows: 2, hint: "Facultatif : format, public visé, échéance souhaitée…" })}
+          {area("infoInterne", { rows: 2, hint: "Ce que les collègues doivent savoir : repris dans la note d'information au personnel, jamais dans les documents destinés aux familles." })}
         </div>
         {wrap(
           "perturbations",
@@ -720,7 +803,14 @@ export function FicheForm({
           {[
             ["Intitulé", fiche.title],
             ["Type d'action", type ? ACTION_TYPE_LABELS[type] : ""],
-            ["Date et horaires", formatPeriod(fiche.startDate, effectiveEndDate(fiche), fiche.startTime, fiche.endTime)],
+            [
+              "Date et horaires",
+              fiche.datePending
+                ? `Date à confirmer${fiche.datePendingNote.trim() ? ` — période envisagée : ${fiche.datePendingNote.trim()}` : ""}`
+                : formatPeriod(fiche.startDate, effectiveEndDate(fiche), fiche.startTime, fiche.endTime),
+            ],
+            ["Événement", options.evenements.find((ev) => ev.id === fiche.eventId)?.label ?? ""],
+            ["Fiche préparée le", isIsoDate(fiche.preparation) ? formatDateLong(fiche.preparation) : fiche.preparation],
             [fieldLabel("location", type), fiche.location],
             ["Effectif prévisionnel", fiche.headcount !== null ? `${fiche.headcount} élèves` : ""],
             ["Budget", fiche.budgetStatus === "chiffre" ? budget.totals.map((t) => formatAmount(t.totalCents, t.currency)).join(" + ") : BUDGET_STATUS_LABELS[fiche.budgetStatus]],

@@ -4,7 +4,7 @@
 import { formatAmount, toCents, type BudgetSummary, type FinanceLineInput, type FinanceTotals } from "./budget";
 import { formatDateLong, formatPeriod, formatTime } from "./dates";
 import { effectiveEndDate, fieldApplies, fieldLabel, type FicheData, type FicheField } from "./fiche";
-import { budgetLinesText, displayField, fieldTitle, type FicheLabels } from "./fiche-lecture";
+import { budgetLinesText, datePendingText, displayField, fieldTitle, type FicheLabels } from "./fiche-lecture";
 import { ACTION_TYPE_LABELS, type StepStatus } from "./referentiel";
 
 /** Cellule d'un tableau : un titre facultatif en gras, puis le texte. */
@@ -152,7 +152,8 @@ export function ficheFormGroups(
       rows: [
         row("Intitulé de l'action", f.title),
         row("Type de l'action", joined([f.actionType ? ACTION_TYPE_LABELS[f.actionType] : "", value("nature"), ...names(f.disciplineIds)], " – ")),
-        row("Date de préparation", f.preparation),
+        row("Date de préparation", value("preparation")),
+        ...extras("eventId"),
         row("Organisateur", joined([labels.organizerName, f.coorganizerIds.length > 0 ? `Coorganisateurs : ${names(f.coorganizerIds).join(", ")}` : ""])),
       ],
     },
@@ -164,7 +165,7 @@ export function ficheFormGroups(
         row("Objectifs visés du PE *", bullets(names(f.peObjectiveIds))),
         row("Objectifs de l'action", f.objectifs),
         row("Parcours et ODD visés", bullets([...names(f.pathIds), ...value("odd").split("\n").filter(Boolean).map((line) => `ODD ${line.replace(". ", " : ")}`)])),
-        ...extras("competences"),
+        ...extras("competenceIds", "competences"),
       ],
     },
     {
@@ -179,14 +180,14 @@ export function ficheFormGroups(
     {
       label: "Quoi ? Comment ? Où ? Quand ?",
       rows: [
-        row("Date de l'action", formatPeriod(f.startDate, effectiveEndDate(f), null, null)),
+        row("Date de l'action", f.datePending ? datePendingText(f) : formatPeriod(f.startDate, effectiveEndDate(f), null, null)),
         row("Lieu", joined([value("roomId"), f.location], " — ")),
         row("Descriptif de l'action", f.description),
         row("Horaire", joined(times)),
         ...extras("transport", "meetingPoint", "programme", "equipe", "reservations", "etapes", "hebergement", "documentsAttendus", "reunionParents", "reunionSupport"),
         row("Matériels", f.materiel),
         row("Besoins en informatique", f.informatique),
-        ...extras("locaux", "communication", "perturbations", "coursPerturbes", "remplacements", "formation"),
+        ...extras("locaux", "communicationNeeds", "communication", "infoInterne", "perturbations", "coursPerturbes", "remplacements", "formation"),
         row("Moyens financiers nécessaires", joined([f.besoinsFinanciers, money.status, ...money.lines.map((line) => `• ${line}`), ...money.totals])),
         row("Critères d'évaluation", f.indicateurs),
         ...(options.pieces.length > 0 ? [{ label: "Pièces jointes au dossier", value: bullets(options.pieces) }] : []),

@@ -70,6 +70,8 @@ export async function buildDemoWorld(
     axes: ["Ouverture culturelle", "Citoyenneté et vivre-ensemble", "Culture scientifique"],
     peObjectives: ["Développer l'autonomie et la coopération", "Renforcer la culture scientifique", "Valoriser les parcours des élèves"],
     rooms: ["Salle polyvalente", "Laboratoire de SVT", "CDI"],
+    events: ["Semaine des sciences", "Fête de la musique"],
+    competences: ["S'exprimer à l'oral et à l'écrit", "Coopérer et réaliser des projets", "Pratiquer une démarche scientifique", "Agir en citoyen responsable"],
     extraCurrencies: [{ code: "LBP", label: "Livre libanaise" }],
     members: [
       { profile: p("a-enseignant"), roles: ["enseignant"] },

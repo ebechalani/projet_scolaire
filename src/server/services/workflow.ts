@@ -9,7 +9,7 @@ import { notify } from "./notifications";
 import { findPeriodAlerts, type PeriodAlert } from "./periods";
 import { notifyVieScolaire } from "./vie-scolaire";
 import {
-  directionCovers,
+  cycleCovers,
   findConflicts,
   loadVisibleProject,
   logEvent,
@@ -20,7 +20,7 @@ import {
 import { computeFinance, type FinanceLineInput, type FinanceTotals } from "@/domain/budget";
 import { selectCircuit, type CircuitSelection, type RuleStep } from "@/domain/circuit";
 import { checkCompleteness, circuitFingerprint, completenessWarnings, effectiveEndDate, type Missing } from "@/domain/fiche";
-import { ROLE_LABELS, type Role, type StepStatus, type VisaRole } from "@/domain/referentiel";
+import { CYCLE_SCOPED_ROLES, ROLE_LABELS, type Role, type StepStatus, type VisaRole } from "@/domain/referentiel";
 
 // ── Étapes ───────────────────────────────────────────────────────────────────
 
@@ -127,7 +127,7 @@ export function stepEligibility(
     ? step.memberId === actor.memberId
     : step.role !== null &&
       hasRole(actor, step.role) &&
-      (step.role !== "direction_cycle" || directionCovers(actor, project));
+      (!CYCLE_SCOPED_ROLES.includes(step.role) || cycleCovers(actor, project));
   if (!matches) return { eligible: false, reason: null };
   if (access.isTeam) {
     return {
@@ -155,7 +155,7 @@ async function eligibleMembers(
         and (
           ($3::uuid is not null and m.id = $3)
           or ($3::uuid is null and $4::text = any(m.roles)
-              and ($4::text <> 'direction_cycle' or m.cycle_ids = '{}'
+              and ($4::text not in ('direction_cycle', 'vie_scolaire') or m.cycle_ids = '{}'
                    or cardinality($5::uuid[]) = 0 or m.cycle_ids && $5::uuid[]))
         )
       order by m.display_name`,
@@ -619,6 +619,9 @@ export async function markRealized(db: Db, actor: Actor, projectId: string): Pro
   const { project, access } = await loadVisibleProject(db, actor, projectId, { lock: true });
   if (!access.isTeam) throw refuse("Seule l'équipe du projet peut confirmer la réalisation.");
   if (project.core.status !== "validee") throw conflit("Seule une fiche validée peut être déclarée réalisée.");
+  if (project.fiche.datePending || !project.fiche.startDate) {
+    throw conflit("La date de l'action n'est pas encore fixée : ouvrez une révision pour la saisir avant de confirmer la réalisation.");
+  }
   await db.query(
     "update projects set status = 'realisee', closed_at = now(), updated_at = now() where id = $1",
     [projectId],

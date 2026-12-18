@@ -178,7 +178,7 @@ describe("exports", () => {
     expect(rows["Transport"]).toBe("Départ en bus");
     expect(rows["Moyens financiers nécessaires"]).toContain("Total USD : 360 USD");
     expect(rows["Pièces jointes au dossier"]).toBe("• Devis (devis.pdf)");
-    expect(rows["Notes internes"]).toBe("NOTE-INTERNE");
+    expect(rows["Remarques internes"]).toBe("NOTE-INTERNE");
     const withoutNotes = ficheFormGroups(sortie, labels, computeBudget(lines, 24), { internalNotes: false, pieces: [] });
     expect(JSON.stringify(withoutNotes)).not.toContain("NOTE-INTERNE");
   });

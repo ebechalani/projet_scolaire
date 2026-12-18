@@ -50,6 +50,8 @@ export default async function FichePage({ params, searchParams }: { params: Prom
     axes: items("axe", fiche.axisIds),
     objectifsPE: items("objectif_pe", fiche.peObjectiveIds),
     parcours: items("parcours", fiche.pathIds),
+    competences: items("competence", fiche.competenceIds),
+    evenements: items("evenement", fiche.eventId ? [fiche.eventId] : []),
     salles: items("salle", fiche.roomId ? [fiche.roomId] : []),
     currencies: refs.currencies.filter((c) => c.active).map((c) => c.code),
     teachers: others.filter((m) => m.roles.includes("enseignant")).map((m) => ({ id: m.id, label: m.displayName })),

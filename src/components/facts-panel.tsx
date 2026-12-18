@@ -41,6 +41,7 @@ export function FactsPanel({ facts, aiEnabled }: { facts: DocumentFacts; aiEnabl
     ["Intervenants extérieurs", facts.staff.intervenants],
     ["Cours perturbés", [...facts.staff.perturbations, facts.staff.coursPerturbes].filter(Boolean).join("\n")],
     ["Remplacements à prévoir", facts.staff.remplacements],
+    ["Informations pour les équipes", facts.staff.infoInterne],
     ["Matériel", facts.staff.materiel],
     ["Locaux", facts.staff.locaux],
   ];

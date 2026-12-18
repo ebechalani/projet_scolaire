@@ -5,7 +5,7 @@ import { hasRole, type Actor } from "../actor";
 import { named, type Db } from "../db";
 import { introuvable, invalide, refuse } from "../errors";
 import { computeBudget, type BudgetLineInput, type BudgetSummary } from "@/domain/budget";
-import { formatPeriod, isIsoDate, normalizeTime } from "@/domain/dates";
+import { formatPeriod, isIsoDate, normalizeTime, todayIn } from "@/domain/dates";
 import { effectiveEndDate, emptyFiche, ficheSchema, type FicheData } from "@/domain/fiche";
 import {
   PROJECT_STATUS_LABELS,
@@ -30,6 +30,7 @@ export function actorParams(actor: Actor) {
     is_chef: hasRole(actor, "chef_etablissement", "proviseur_adjoint"),
     is_finance: hasRole(actor, "finance"),
     is_direction: hasRole(actor, "direction_cycle"),
+    is_vie_scolaire: hasRole(actor, "vie_scolaire"),
     all_cycles: actor.cycleIds.length === 0,
     cycle_ids: actor.cycleIds,
   };
@@ -58,6 +59,10 @@ export const SQL_VISIBLE = `(
   or (p.current_version > 0 and (
         :is_chef or :is_finance
         or (:is_direction and ${SQL_CYCLE_OK})
+        or (:is_vie_scolaire and ${SQL_CYCLE_OK}
+            and exists (select 1 from approval_steps sv
+                         where sv.project_id = p.id and sv.member_id is null
+                           and sv.role = 'vie_scolaire' and sv.status <> 'a_venir'))
         or exists (select 1 from approval_steps s0
                     where s0.project_id = p.id and s0.member_id = :me and s0.status <> 'a_venir')))
 )`;
@@ -67,7 +72,7 @@ export const SQL_STEP_ELIGIBLE = `(
   not ${SQL_TEAM}
   and (s.member_id = :me
        or (s.member_id is null and s.role = any(:roles::text[])
-           and (s.role <> 'direction_cycle' or ${SQL_CYCLE_OK})))
+           and (s.role not in ('direction_cycle', 'vie_scolaire') or ${SQL_CYCLE_OK})))
 )`;
 
 // ── Chargement d'une fiche ───────────────────────────────────────────────────
@@ -118,6 +123,7 @@ type ProjectRow = {
   end_time: string | null;
   location: string | null;
   room_id: string | null;
+  event_id: string | null;
   headcount: number | null;
   budget_status: BudgetStatus;
   details: Partial<FicheData>;
@@ -187,6 +193,7 @@ export async function loadProject(
     endTime: normalizeTime(row.end_time),
     location: row.location ?? "",
     roomId: row.room_id,
+    eventId: row.event_id ?? null,
     headcount: row.headcount,
     budgetStatus: row.budget_status,
     classIds: classes.map((c) => c.class_id),
@@ -243,10 +250,14 @@ export type Access = {
 
 export const EDITABLE_STATUSES: ProjectStatus[] = ["brouillon", "a_completer", "en_revision"];
 
-export function directionCovers(actor: Actor, project: LoadedProject): boolean {
-  if (!hasRole(actor, "direction_cycle")) return false;
+/** Les cycles suivis par la personne recouvrent-ils ceux du projet ? */
+export function cycleCovers(actor: Actor, project: LoadedProject): boolean {
   if (actor.cycleIds.length === 0 || project.cycleIds.length === 0) return true;
   return project.cycleIds.some((id) => actor.cycleIds.includes(id));
+}
+
+export function directionCovers(actor: Actor, project: LoadedProject): boolean {
+  return hasRole(actor, "direction_cycle") && cycleCovers(actor, project);
 }
 
 export async function computeAccess(db: Db, actor: Actor, project: LoadedProject): Promise<Access> {
@@ -259,6 +270,14 @@ export async function computeAccess(db: Db, actor: Actor, project: LoadedProject
   let canView = isTeam || isAccompanist;
   if (!canView && deposited) {
     canView = hasRole(actor, "chef_etablissement", "proviseur_adjoint", "finance") || directionCovers(actor, project);
+    if (!canView && hasRole(actor, "vie_scolaire") && cycleCovers(actor, project)) {
+      // La vie scolaire n'ouvre un dossier que si une étape de son circuit lui est adressée.
+      const asked = await db.maybeOne(
+        "select 1 from approval_steps where project_id = $1 and member_id is null and role = 'vie_scolaire' and status <> 'a_venir' limit 1",
+        [core.id],
+      );
+      canView = asked !== null;
+    }
     if (!canView) {
       const named = await db.maybeOne(
         "select 1 from approval_steps where project_id = $1 and member_id = $2 and status <> 'a_venir' limit 1",
@@ -325,7 +344,7 @@ export async function logEvent(
 export async function createDraft(
   db: Db,
   actor: Actor,
-  input: { title: string; startDate?: string | null },
+  input: { title: string; startDate?: string | null; eventId?: string | null },
 ): Promise<string> {
   if (!hasRole(actor, "enseignant")) {
     throw refuse("Seuls les enseignants peuvent créer une fiche action.");
@@ -339,10 +358,20 @@ export async function createDraft(
       limit 1`,
     [actor.schoolId, startDate],
   );
+  // L'événement doit appartenir à l'établissement actif et être encore proposé.
+  const event = input.eventId
+    ? await db.maybeOne<{ id: string }>(
+        "select id from ref_items where school_id = $1 and id::text = $2 and kind = 'evenement' and active",
+        [actor.schoolId, input.eventId],
+      )
+    : null;
+  if (input.eventId && !event) throw invalide("Cet événement n'est pas proposé dans votre établissement.");
+  // La date de préparation est celle du jour où la fiche est commencée.
+  const details = { preparation: todayIn(actor.school.timezone) };
   const row = await db.one<{ id: string }>(
-    `insert into projects (school_id, school_year_id, organizer_id, title, start_date, updated_by)
-     values ($1, $2, $3, $4, $5, $3) returning id`,
-    [actor.schoolId, year?.id ?? null, actor.memberId, title, startDate],
+    `insert into projects (school_id, school_year_id, organizer_id, title, start_date, updated_by, event_id, details)
+     values ($1, $2, $3, $4, $5, $3, $6, $7) returning id`,
+    [actor.schoolId, year?.id ?? null, actor.memberId, title, startDate, event?.id ?? null, JSON.stringify(details)],
   );
   if (startDate) await refreshSlot(db, actor, row.id);
   await logEvent(db, actor, row.id, { kind: "creation", message: "Brouillon créé." });
@@ -373,7 +402,7 @@ async function existingIds(db: Db, sql: string, params: unknown[]): Promise<Set<
 const COLUMN_FIELDS: (keyof FicheData)[] = [
   "title", "actionType", "schoolYearId", "startDate", "endDate", "startTime", "endTime",
   "location", "roomId", "headcount", "budgetStatus", "classIds", "coorganizerIds",
-  "accompanistIds", "budgetLines",
+  "accompanistIds", "budgetLines", "eventId",
 ];
 
 export type SaveResult = { updatedAt: string };
@@ -425,6 +454,10 @@ export async function saveFiche(db: Db, actor: Actor, projectId: string, input: 
   f.axisIds = await refIds(f.axisIds, "axe");
   f.peObjectiveIds = await refIds(f.peObjectiveIds, "objectif_pe");
   f.pathIds = await refIds(f.pathIds, "parcours");
+  f.competenceIds = await refIds(f.competenceIds, "competence");
+  f.eventId = f.eventId ? ((await refIds([f.eventId], "evenement"))[0] ?? null) : null;
+  f.communicationNeeds = [...new Set(f.communicationNeeds)];
+  f.datePendingNote = f.datePendingNote.trim();
 
   const members = await existingIds(
     db,
@@ -467,14 +500,14 @@ export async function saveFiche(db: Db, actor: Actor, projectId: string, input: 
         set title = $3, action_type = $4, school_year_id = $5,
             start_date = $6, end_date = $7, start_time = $8, end_time = $9,
             location = nullif($10, ''), room_id = $11, headcount = $12, budget_status = $13,
-            details = $14, updated_at = now(), updated_by = $15
+            details = $14, updated_at = now(), updated_by = $15, event_id = $16
       where school_id = $1 and id = $2
       returning updated_at`,
     [
       s, projectId, f.title.trim(), f.actionType, f.schoolYearId,
       f.startDate, endDate, f.startTime, f.endTime,
       f.location.trim(), f.roomId, f.headcount, f.budgetStatus,
-      JSON.stringify(details), actor.memberId,
+      JSON.stringify(details), actor.memberId, f.eventId,
     ],
   );
   await refreshSlot(db, actor, projectId);
@@ -553,6 +586,8 @@ export async function duplicateProject(db: Db, actor: Actor, projectId: string):
     endDate: null,
     startTime: null,
     endTime: null,
+    datePending: false,
+    datePendingNote: "",
     reunionDate: null,
     perturbations: [],
     coursPerturbes: "",
@@ -737,6 +772,7 @@ export function nextAction(
   status: ProjectStatus,
   organizerName: string,
   step: StepSummary | null,
+  datePending = false,
 ): { action: string; responsible: string } {
   switch (status) {
     case "brouillon":
@@ -752,6 +788,8 @@ export function nextAction(
     case "en_revision":
       return { action: "Terminer la révision puis redéposer la fiche", responsible: organizerName };
     case "validee":
+      // Validation de principe : la date reste à arrêter avant toute réalisation.
+      if (datePending) return { action: "Fixer la date, puis ouvrir une révision de la fiche pour la saisir", responsible: organizerName };
       return { action: "Réaliser l'action, puis confirmer sa réalisation", responsible: organizerName };
     case "realisee":
       return { action: "Aucune action attendue", responsible: "—" };
@@ -777,6 +815,7 @@ type ListRow = {
   step_status: StepStatus | null;
   step_role: VisaRole | null;
   step_member_name: string | null;
+  date_pending: boolean;
 };
 
 export async function listProjects(
@@ -789,6 +828,7 @@ export async function listProjects(
   const [sql, params] = named(
     `select p.id, p.title, p.action_type, p.status, o.display_name as organizer_name,
             p.start_date, p.end_date, p.start_time, p.end_time, p.updated_at,
+            coalesce(p.details->>'datePending', 'false') = 'true' as date_pending,
             (select coalesce(array_agg(c.name order by c.sort, c.name), '{}')
                from project_classes pc join classes c on c.id = pc.class_id
               where pc.project_id = p.id) as class_names,
@@ -810,7 +850,7 @@ export async function listProjects(
     const step: StepSummary | null = r.step_status
       ? { label: r.step_label!, status: r.step_status, role: r.step_role, memberName: r.step_member_name }
       : null;
-    const next = nextAction(r.status, r.organizer_name, step);
+    const next = nextAction(r.status, r.organizer_name, step, r.date_pending);
     return {
       id: r.id,
       title: r.title,
@@ -866,16 +906,79 @@ export type CalendarEvent = {
   classNames: string[];
   location: string | null;
   organizerName: string;
+  /** Événement de l'établissement auquel l'action est rattachée. */
+  eventLabel: string | null;
   /** La personne peut-elle ouvrir le dossier complet ? */
   canOpen: boolean;
 };
 
 export type CalendarFilters = {
+  eventId?: string;
   levelId?: string;
   classId?: string;
   actionType?: string;
   kind?: string;
 };
+
+type CalendarRow = {
+  id: string;
+  title: string;
+  action_type: ActionType | null;
+  status: ProjectStatus;
+  current_version: number;
+  start_date: string | null;
+  end_date: string | null;
+  start_time: string | null;
+  end_time: string | null;
+  location: string | null;
+  room: string | null;
+  organizer_name: string;
+  can_open: boolean;
+  class_names: string[];
+  event_id: string | null;
+  event_label: string | null;
+  pending_note: string | null;
+};
+
+/**
+ * Lecture « calendrier » : informations limitées (intitulé, type, créneau,
+ * classes, lieu), sans le contenu du dossier. Un brouillon n'apparaît que pour
+ * son équipe ; les fiches annulées ou refusées n'apparaissent pas.
+ */
+async function calendarRows(db: Db, actor: Actor, condition: string, values: Record<string, unknown>): Promise<CalendarRow[]> {
+  const [sql, params] = named(
+    `select p.id, p.title, p.action_type, p.status, p.current_version, p.start_date,
+            coalesce(p.end_date, p.start_date) as end_date, p.start_time, p.end_time, p.location,
+            (select r.label from ref_items r where r.id = p.room_id) as room,
+            o.display_name as organizer_name,
+            ${SQL_VISIBLE} as can_open,
+            (select coalesce(array_agg(c.name order by c.sort, c.name), '{}')
+               from project_classes pc join classes c on c.id = pc.class_id
+              where pc.project_id = p.id) as class_names,
+            p.event_id,
+            (select r.label from ref_items r where r.id = p.event_id) as event_label,
+            p.details->>'datePendingNote' as pending_note
+       from projects p
+       join memberships o on o.id = p.organizer_id
+      where p.school_id = :school
+        and p.status not in ('annulee', 'refusee')
+        and (p.current_version > 0 or ${SQL_TEAM}
+             or exists (select 1 from project_people pp where pp.project_id = p.id and pp.member_id = :me))
+        and ${condition}
+      order by p.start_date nulls last, p.start_time nulls first, p.title`,
+    { ...actorParams(actor), ...values },
+  );
+  return db.query<CalendarRow>(sql, params);
+}
+
+function calendarKind(r: Pick<CalendarRow, "status" | "current_version">): CalendarKind {
+  return r.status === "validee" || r.status === "realisee" ? "confirme" : r.current_version > 0 ? "previsionnel" : "brouillon";
+}
+
+function calendarStatusLabel(r: Pick<CalendarRow, "status" | "current_version">): string {
+  const kind = calendarKind(r);
+  return kind === "brouillon" ? "Brouillon" : kind === "confirme" ? PROJECT_STATUS_LABELS[r.status] : "Prévisionnel — en attente de validation";
+}
 
 /**
  * Événements du calendrier entre deux dates. Informations limitées : intitulé,
@@ -888,77 +991,72 @@ export async function listCalendar(
   to: string,
   filters: CalendarFilters = {},
 ): Promise<CalendarEvent[]> {
-  const [sql, params] = named(
-    `select p.id, p.title, p.action_type, p.status, p.current_version, p.start_date,
-            coalesce(p.end_date, p.start_date) as end_date, p.start_time, p.end_time, p.location,
-            (select r.label from ref_items r where r.id = p.room_id) as room,
-            o.display_name as organizer_name,
-            ${SQL_VISIBLE} as can_open,
-            (select coalesce(array_agg(c.name order by c.sort, c.name), '{}')
-               from project_classes pc join classes c on c.id = pc.class_id
-              where pc.project_id = p.id) as class_names,
-            s.status as step_status
-       from projects p
-       join memberships o on o.id = p.organizer_id
-       ${SQL_CURRENT_STEP}
-      where p.school_id = :school
-        and p.start_date is not null
+  const rows = await calendarRows(
+    db,
+    actor,
+    `p.start_date is not null
         and p.start_date <= :to::date and coalesce(p.end_date, p.start_date) >= :from::date
-        and p.status not in ('annulee', 'refusee')
-        and (p.current_version > 0 or ${SQL_TEAM}
-             or exists (select 1 from project_people pp where pp.project_id = p.id and pp.member_id = :me))
         and (:action_type = '' or p.action_type = :action_type)
+        and (:event_id = '' or p.event_id::text = :event_id)
         and (:class_id = '' or exists (
               select 1 from project_classes pc where pc.project_id = p.id and pc.class_id::text = :class_id))
         and (:level_id = '' or exists (
               select 1 from project_classes pc join classes c on c.id = pc.class_id
-               where pc.project_id = p.id and c.level_id::text = :level_id))
-      order by p.start_date, p.start_time nulls first, p.title`,
+               where pc.project_id = p.id and c.level_id::text = :level_id))`,
     {
-      ...actorParams(actor),
       from,
       to,
       action_type: filters.actionType ?? "",
+      event_id: filters.eventId ?? "",
       class_id: filters.classId ?? "",
       level_id: filters.levelId ?? "",
     },
   );
-  const rows = await db.query<{
-    id: string;
-    title: string;
-    action_type: ActionType | null;
-    status: ProjectStatus;
-    current_version: number;
-    start_date: string;
-    end_date: string;
-    start_time: string | null;
-    end_time: string | null;
-    location: string | null;
-    room: string | null;
-    organizer_name: string;
-    can_open: boolean;
-    class_names: string[];
-    step_status: StepStatus | null;
-  }>(sql, params);
-
-  const events = rows.map((r): CalendarEvent => {
-    const kind: CalendarKind =
-      r.status === "validee" || r.status === "realisee"
-        ? "confirme"
-        : r.current_version > 0
-          ? "previsionnel"
-          : "brouillon";
-    return {
+  const events = rows.map(
+    (r): CalendarEvent => ({
       id: r.id,
       title: r.title || "(sans titre)",
       actionType: r.action_type,
-      kind,
-      statusLabel:
-        kind === "brouillon"
-          ? "Brouillon"
-          : kind === "confirme"
-            ? PROJECT_STATUS_LABELS[r.status]
-            : "Prévisionnel — en attente de validation",
+      kind: calendarKind(r),
+      statusLabel: calendarStatusLabel(r),
+      startDate: r.start_date as string,
+      endDate: r.end_date as string,
+      startTime: normalizeTime(r.start_time),
+      endTime: normalizeTime(r.end_time),
+      classNames: r.class_names,
+      location: [r.room, r.location].filter(Boolean).join(" — ") || null,
+      organizerName: r.organizer_name,
+      eventLabel: r.event_label,
+      canOpen: r.can_open,
+    }),
+  );
+  return filters.kind ? events.filter((e) => e.kind === filters.kind) : events;
+}
+
+/** Action rattachée à un événement : mêmes informations que le calendrier, date éventuellement à confirmer. */
+export type EventAction = Omit<CalendarEvent, "startDate" | "endDate" | "eventLabel"> & {
+  eventId: string;
+  startDate: string | null;
+  endDate: string | null;
+  /** Période envisagée quand la date n'est pas encore fixée. */
+  pendingNote: string;
+};
+
+/**
+ * Actions d'un événement de l'établissement, dans l'ordre chronologique ;
+ * celles dont la date reste à confirmer viennent à la fin. Mêmes règles de
+ * visibilité que le calendrier.
+ */
+export async function listEventActions(db: Db, actor: Actor, eventId?: string): Promise<EventAction[]> {
+  const rows = await calendarRows(db, actor, "p.event_id is not null and (:event_id = '' or p.event_id::text = :event_id)", { event_id: eventId ?? "" });
+  return rows.map(
+    (r): EventAction => ({
+      eventId: r.event_id as string,
+      id: r.id,
+      title: r.title || "(sans titre)",
+      actionType: r.action_type,
+      kind: calendarKind(r),
+      statusLabel: calendarStatusLabel(r),
       startDate: r.start_date,
       endDate: r.end_date,
       startTime: normalizeTime(r.start_time),
@@ -967,7 +1065,7 @@ export async function listCalendar(
       location: [r.room, r.location].filter(Boolean).join(" — ") || null,
       organizerName: r.organizer_name,
       canOpen: r.can_open,
-    };
-  });
-  return filters.kind ? events.filter((e) => e.kind === filters.kind) : events;
+      pendingNote: (r.pending_note ?? "").trim(),
+    }),
+  );
 }

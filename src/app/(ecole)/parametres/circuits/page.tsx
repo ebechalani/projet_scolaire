@@ -62,6 +62,11 @@ export default async function CircuitsPage({ searchParams }: { searchParams: Pro
           dossier part en examen explicite : il n&apos;est jamais traité comme une action gratuite.
         </p>
         <p>Une modification ne change pas le circuit des dossiers déjà déposés. Personne ne peut valider sa propre demande.</p>
+        <p>
+          Chaque étape est confiée à un rôle ou à une personne nommée, et n&apos;est sollicitée qu&apos;une fois la précédente accordée. Exemple : 1. « Validation
+          des dates » par la vie scolaire (CPE), 2. le proviseur adjoint, 3. le service financier — ou une personne précise de ce service. La vie scolaire et la
+          direction de cycle ne visent que les fiches des cycles qu&apos;elles suivent.
+        </p>
       </Alert>
 
       {ambiguities.length > 0 ? (

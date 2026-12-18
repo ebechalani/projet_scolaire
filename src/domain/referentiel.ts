@@ -24,7 +24,9 @@ export const ROLE_LABELS: Record<Role, string> = {
 };
 
 /** Rôles pouvant porter un visa dans un circuit de validation. */
-export const VISA_ROLES = ["direction_cycle", "finance", "chef_etablissement", "proviseur_adjoint"] as const;
+export const VISA_ROLES = ["vie_scolaire", "direction_cycle", "finance", "chef_etablissement", "proviseur_adjoint"] as const;
+/** Rôles dont le périmètre se limite aux cycles suivis par la personne. */
+export const CYCLE_SCOPED_ROLES: readonly string[] = ["direction_cycle", "vie_scolaire"];
 export type VisaRole = (typeof VISA_ROLES)[number];
 
 export const ACTION_TYPES = ["intervention", "evenement", "sortie", "voyage"] as const;
@@ -98,9 +100,23 @@ export const FORMATION_LABELS: Record<Formation, string> = {
   suivie: "Suivie",
 };
 
-export const REF_KINDS = ["discipline", "axe", "objectif_pe", "parcours", "salle"] as const;
+/** Besoins de communication à cocher dans la fiche (plusieurs possibles). */
+export const COMMUNICATION_NEEDS = ["affiche", "photos", "video", "circulaire_familles", "note_interne", "site_reseaux"] as const;
+export type CommunicationNeed = (typeof COMMUNICATION_NEEDS)[number];
+export const COMMUNICATION_NEED_LABELS: Record<CommunicationNeed, string> = {
+  affiche: "Affiche",
+  photos: "Photos (passage du service communication)",
+  video: "Vidéo",
+  circulaire_familles: "Circulaire d'information aux familles",
+  note_interne: "Note d'information interne",
+  site_reseaux: "Publication (site, réseaux sociaux)",
+};
+
+export const REF_KINDS = ["evenement", "discipline", "axe", "objectif_pe", "parcours", "competence", "salle"] as const;
 export type RefKind = (typeof REF_KINDS)[number];
 export const REF_KIND_LABELS: Record<RefKind, { singular: string; plural: string }> = {
+  evenement: { singular: "Événement de l'établissement", plural: "Événements de l'établissement" },
+  competence: { singular: "Compétence travaillée", plural: "Compétences travaillées" },
   discipline: { singular: "Discipline", plural: "Disciplines" },
   axe: { singular: "Axe du projet d'établissement", plural: "Axes du projet d'établissement" },
   objectif_pe: { singular: "Objectif du projet d'établissement", plural: "Objectifs du projet d'établissement" },

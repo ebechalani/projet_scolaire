@@ -4,6 +4,7 @@ import { DossierTabs, OpenMarker } from "@/components/dossier-tabs";
 import { Alert, StatusBadge } from "@/components/ui";
 import { formatInstant, formatPeriod } from "@/domain/dates";
 import { effectiveEndDate } from "@/domain/fiche";
+import { datePendingText } from "@/domain/fiche-lecture";
 import { ACTION_TYPE_LABELS } from "@/domain/referentiel";
 import { loadDossier } from "@/server/dossier";
 import { displayStatus, nextAction } from "@/server/services/projects";
@@ -13,9 +14,9 @@ export default async function DossierLayout({ children, params }: { children: Re
   const { actor, dossier } = await loadDossier(id);
   const { core, fiche, classNames } = dossier.project;
   const step = dossier.current?.step ?? null;
-  const next = nextAction(core.status, core.organizerName, step);
+  const next = nextAction(core.status, core.organizerName, step, fiche.datePending);
   const responsible = step && dossier.current && dossier.current.approvers.length > 0 ? dossier.current.approvers.join(", ") : next.responsible;
-  const period = formatPeriod(fiche.startDate, effectiveEndDate(fiche), fiche.startTime, fiche.endTime);
+  const period = fiche.datePending ? datePendingText(fiche) : formatPeriod(fiche.startDate, effectiveEndDate(fiche), fiche.startTime, fiche.endTime);
 
   return (
     <>
@@ -53,7 +54,7 @@ export default async function DossierLayout({ children, params }: { children: Re
           { slug: "budget", label: "Budget" },
           { slug: "validations", label: "Validations" },
           { slug: "documents", label: "Documents" },
-          { slug: "taches", label: "Tâches" },
+          { slug: "taches", label: "Liste de contrôle" },
           { slug: "bilan", label: "Bilan" },
           // Médiathèque et demandes au service communication : réservées à l'équipe du projet.
           ...(dossier.access.isTeam ? [{ slug: "communication", label: "Communication" }] : []),

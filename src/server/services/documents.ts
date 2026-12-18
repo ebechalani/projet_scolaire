@@ -73,6 +73,7 @@ async function facts(db: Db, actor: Actor, project: LoadedProject): Promise<Docu
       remplacements: f.remplacements.trim(),
       materiel: f.materiel.trim(),
       locaux: f.locaux.trim(),
+      infoInterne: f.infoInterne.trim(),
     },
   };
 }
