@@ -240,9 +240,10 @@ les bases utilisées (`…_test`, `…_e2e`) sont distinctes de la base de trava
 | Calcul des statistiques (comptage unique, coûts par devise, délais), CSV et protection contre les formules, rédaction du bilan annuel, contrôle des droits, recherche sans accents, retrait des métadonnées JPEG et PNG | `tests/unit/lot3.test.ts` |
 | Mise en ligne : chiffrement imposé pour une base hébergée (un paramètre de l'URL ne peut pas l'affaiblir), tâche planifiée en GET et POST (fermée sans jeton, jeton refusé dans l'adresse), contrôle du compte de l'application à la migration (absent, propriétaire, trop puissant) | `tests/unit/deploiement.test.ts`, `tests/integration/deploiement.test.ts` |
 | Rôle « Proviseur adjoint » : attribution et retrait, étape de visa, lecture des dossiers déposés mais d'aucun brouillon, jamais de validation de sa propre demande, pas d'annulation, consultation du suivi de la vie scolaire sans saisie, isolation entre écoles, refus par la base d'un rôle inconnu | `tests/integration/proviseur-adjoint.test.ts` |
-| Scénarios 1 à 7 dans le navigateur : inscription, circuits, fiche, chevauchement, trois visas, documents, vérification, tâches, pièces, exports, liens directs entre écoles, période bloquée et dérogation, vie scolaire ; troisième lot : bilan, dépôt d'un média et droits, demande publiée par le service communication, statistiques, CSV, bilan annuel, duplication, archivage, liens directs refusés à l'école B | `tests/e2e/parcours.spec.ts` |
+| Import groupé de membres : lecture d'une liste collée, aperçu sans effet, autorisation des seules personnes cochées, droits existants inchangés, journal, expiration et abandon, réservé à l'administrateur local, isolation RLS entre écoles ; lecture d'un annuaire **simulé** (pagination, invités et sous-groupes écartés, plafond de 300, jeton jamais envoyé à un autre serveur) ; parcours complet par les routes (autorisations demandées, même compte et même organisation exigés, refus de consentement) | `tests/unit/import-membres.test.ts`, `tests/integration/import-membres.test.ts` |
+| Scénarios 1 à 7 dans le navigateur : inscription, circuits, fiche, chevauchement, trois visas, documents, vérification, tâches, pièces, exports, liens directs entre écoles, période bloquée et dérogation, vie scolaire ; troisième lot : bilan, dépôt d'un média et droits, demande publiée par le service communication, statistiques, CSV, bilan annuel, duplication, archivage, liens directs refusés à l'école B ; import d'une liste collée de membres | `tests/e2e/parcours.spec.ts` |
 
-Dernière exécution : 172 tests unitaires et d'intégration et 5 parcours de
+Dernière exécution : 198 tests unitaires et d'intégration et 6 parcours de
 navigateur réussis, typage, analyse statique et compilation de production sans
 erreur.
 
@@ -257,6 +258,11 @@ erreur.
   « introuvable » pour un dossier d'une autre école ou non autorisé.
 - Rôles locaux, autorisation nominative des membres, journal des changements de
   droits et des décisions.
+- **Import groupé de membres** (*Paramètres → Membres → Importer plusieurs
+  personnes*) : l'administrateur local colle une liste d'adresses, vérifie
+  l'aperçu, coche les personnes et choisit leurs rôles. Rien n'est autorisé
+  avant cette confirmation ; chaque personne reçoit ensuite sa propre
+  autorisation nominative, comme si elle avait été saisie à la main.
 - Calendrier (mois, semaine, liste ; liste par défaut sur mobile), compteurs,
   filtres, création depuis une date, distinction brouillon / prévisionnel /
   confirmé par symbole et bordure (pas par la seule couleur).
@@ -372,6 +378,14 @@ Deuxième lot :
   bibliothèque `oauth4webapi`). Elle est testée contre un émetteur simulé en
   local. Elle n'a **jamais été exercée contre Microsoft** : il faut pour cela
   l'enregistrement décrit dans [`docs/microsoft-entra.md`](docs/microsoft-entra.md).
+- **Import depuis un groupe Microsoft 365** : écrit contre Microsoft Graph
+  (lecture seule, autorisations déléguées `GroupMember.Read.All` et
+  `User.ReadBasic.All`, demandées uniquement pendant l'import). Vérifié par des
+  tests automatisés et dans le navigateur contre un annuaire **simulé en
+  local** ; **jamais exercé contre Microsoft**. Il exige que l'administrateur
+  Microsoft 365 de l'établissement accorde ces autorisations
+  ([`docs/microsoft-entra.md`](docs/microsoft-entra.md), section 5). Les boutons
+  n'apparaissent que si la connexion Microsoft est configurée.
 - **Connecteur API Claude** (rédaction des documents, propositions de tâches,
   reformulation d'une sélection) : écrit avec le SDK officiel et couvert par le
   typage, mais **jamais appelé** (aucune clé n'était disponible, et les tests
@@ -434,6 +448,7 @@ secret dans le dépôt ; `.env.local` est ignoré par git).
 | `DATABASE_MIGRATION_URL` | Connexion propriétaire, pour les migrations uniquement |
 | `DATABASE_SSL` | `require` pour une base hébergée ; vide : chiffré dès que la base n'est pas locale ; `disable` : jamais |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_AUTHORITY` | Connexion Microsoft 365 |
+| `MICROSOFT_GRAPH_URL` | Adresse de l'annuaire ; à laisser vide (sert aux tests, avec un annuaire simulé) |
 | `PLATFORM_ADMINS` | Super-administrateurs, sous la forme `organisation:personne` |
 | `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `AI_MODEL` | Agent IA (facultatif) |
 | `EMAIL_PROVIDER`, `EMAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | E-mails de notification (facultatif) |
@@ -529,6 +544,8 @@ migration lourde.
 | Archives | Dossiers réalisés, annulés ou refusés, et dossiers archivés. La recherche ne porte pas sur les notes internes |
 | Archivage par année | Décidé par l'administrateur local, qui ne voit que des nombres ; ne touche que les dossiers clos ; réversible |
 | Duplication | Réservée aux enseignants, pour un dossier qu'ils peuvent ouvrir ; les notes internes ne suivent que si la personne faisait partie de l'équipe d'origine |
+| Import groupé de membres | Réservé à l'administrateur local. 300 personnes au plus par import ; un groupe plus grand est refusé (l'application n'importe ni population entière ni liste d'élèves). Mêmes rôles pour toutes les personnes cochées, ajustables ensuite une à une ; une personne déjà autorisée n'est jamais modifiée. La liste lue est une proposition temporaire, propre à l'établissement : supprimée à l'import, à l'abandon, et au plus tard une heure après |
+| Groupe Microsoft 365 | Membres directs seulement (pas les sous-groupes) ; comptes invités d'une autre organisation écartés ; adresse retenue : l'identifiant de connexion. Le jeton Microsoft n'est ni enregistré ni journalisé ; l'annuaire lu doit être celui de l'organisation de l'établissement, par le compte de la personne connectée |
 | E-mails | Désactivés par défaut dans chaque établissement ; chaque membre peut les refuser pour lui-même |
 | Retards | Une seule notification par tâche en retard (une nouvelle si l'échéance est modifiée) ; contrôle quotidien |
 

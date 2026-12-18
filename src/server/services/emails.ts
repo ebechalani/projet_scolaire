@@ -7,6 +7,7 @@ import { withDb, type Db } from "../db";
 import { appUrl, emailConfig } from "../env";
 import { notifyOverdueTasks } from "./tasks";
 import { notifyOverdueRequests } from "./communication";
+import { purgeExpiredImports } from "./member-imports";
 import { todayIn } from "@/domain/dates";
 
 export type EmailMessage = { to: string; subject: string; text: string; html: string };
@@ -177,6 +178,8 @@ export async function runDailyJobs(schoolId: string, timezone: string): Promise<
     if (claimed.length === 0) return false;
     await notifyOverdueTasks(db, schoolId, today);
     await notifyOverdueRequests(db, schoolId, today);
+    // Propositions d'import de membres expirées : supprimées, jamais conservées.
+    await purgeExpiredImports(db, schoolId);
     return true;
   });
   dailyDone.set(schoolId, today);

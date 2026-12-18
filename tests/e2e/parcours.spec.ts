@@ -600,3 +600,38 @@ test("troisième lot : bilan, médiathèque privée, communication, statistiques
   await karim.goto("/archives?q=littoral");
   await expect(karim.getByText("Archivé", { exact: true })).toBeVisible();
 });
+
+test("import groupé de membres : liste collée, aperçu, autorisation des seules personnes cochées", async ({ browser }) => {
+  const nadine = await enter(browser, "Nadine Khoury");
+  await nadine.goto("/parametres/membres");
+  // Sans connexion Microsoft configurée, aucun bouton d'annuaire n'est proposé.
+  await expect(nadine.getByRole("link", { name: "Choisir parmi mes groupes" })).toHaveCount(0);
+
+  await nadine
+    .getByLabel(/Liste d'adresses/)
+    .fill("Alice Durand <alice.durand@cedres.example>\nbruno.petit@cedres.example\nkarim.haddad@cedres.example\nligne sans adresse");
+  await nadine.getByRole("button", { name: "Vérifier la liste" }).click();
+  await nadine.waitForURL(/\/parametres\/membres\/import\/[0-9a-f-]{36}/);
+  await expect(nadine.getByRole("heading", { name: /Liste collée — 3 personnes/ })).toBeVisible();
+  await expect(nadine.getByText("1 ligne illisible a été ignorée.")).toBeVisible();
+  // Karim est déjà autorisé : sa case est grisée, ses droits ne changent pas.
+  await expect(nadine.getByRole("checkbox", { name: /karim\.haddad@cedres\.example/ })).toBeDisabled();
+
+  await nadine.getByRole("checkbox", { name: /bruno\.petit@cedres\.example/ }).uncheck();
+  await nadine.getByRole("button", { name: "Autoriser les personnes cochées" }).click();
+  await nadine.waitForURL(/\/parametres\/membres\?importes=1&deja=0/);
+  await expect(nadine.getByText("1 personne autorisée.")).toBeVisible();
+  const people = nadine.locator("section", { hasText: "Personnes autorisées" }).first();
+  await expect(people.getByText("alice.durand@cedres.example")).toBeVisible();
+  await expect(people.getByText("bruno.petit@cedres.example")).toHaveCount(0);
+
+  // La proposition a disparu : son adresse ne mène plus à rien.
+  await nadine.goBack();
+  await nadine.reload();
+  await expect(nadine.getByText(/n'existe plus ou a expiré/)).toBeVisible();
+
+  // L'école B ne voit pas la personne importée.
+  const omar = await enter(browser, "Omar Fayad");
+  await omar.goto("/parametres/membres");
+  await expect(omar.getByText("alice.durand@cedres.example")).toHaveCount(0);
+});

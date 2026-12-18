@@ -1,11 +1,15 @@
+import { startListImportAction } from "@/app/actions/member-imports";
 import { deleteInvitationAction, inviteMemberAction, updateMemberAction } from "@/app/actions/settings";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { RoleFields } from "@/components/role-fields";
 import { Alert, Badge, Card, Field } from "@/components/ui";
-import { ROLE_LABELS, ROLES, type Role } from "@/domain/referentiel";
+import { IMPORT_MAX_ENTRIES } from "@/domain/import-membres";
+import { ROLE_LABELS } from "@/domain/referentiel";
 import { requireAdmin } from "@/server/admin";
 import { asActor } from "@/server/actor";
+import { microsoftConfig } from "@/server/env";
 import { listMembers } from "@/server/services/members";
-import { loadReferentials, type Cycle } from "@/server/services/referentials";
+import { loadReferentials } from "@/server/services/referentials";
 
 const STATUS = {
   actif: { label: "Actif", tone: "success", symbol: "✓" },
@@ -13,36 +17,18 @@ const STATUS = {
   desactive: { label: "Désactivé", tone: "danger", symbol: "⊘" },
 } as const;
 
-function RoleFields({ roles, cycleIds, cycles }: { roles: Role[]; cycleIds: string[]; cycles: Cycle[] }) {
-  return (
-    <>
-      <fieldset>
-        <legend className="label">Rôles</legend>
-        <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-          {ROLES.map((role) => (
-            <label key={role} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="roles" value={role} defaultChecked={roles.includes(role)} /> {ROLE_LABELS[role]}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend className="label">Cycles suivis (direction du cycle, vie scolaire)</legend>
-        <div className="flex flex-wrap gap-x-4 gap-y-1">
-          {cycles.map((cycle) => (
-            <label key={cycle.id} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="cycleIds" value={cycle.id} defaultChecked={cycleIds.includes(cycle.id)} /> {cycle.name}
-            </label>
-          ))}
-        </div>
-        <p className="hint">Sans case cochée, la direction de cycle ou la vie scolaire suit tous les cycles. Sans effet pour les autres rôles.</p>
-      </fieldset>
-    </>
-  );
+function count(value: string | string[] | undefined): number | null {
+  if (typeof value !== "string" || !/^\d{1,4}$/.test(value)) return null;
+  return Number(value);
 }
 
-export default async function MembersPage() {
+export default async function MembersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const actor = await requireAdmin();
+  const params = await searchParams;
+  const error = typeof params.erreur === "string" ? params.erreur.slice(0, 400) : null;
+  const imported = count(params.importes);
+  const already = count(params.deja) ?? 0;
+  const microsoftReady = microsoftConfig() !== null;
   const { members, cycles } = await asActor(actor, async (db) => ({
     members: await listMembers(db, actor),
     cycles: (await loadReferentials(db, actor)).cycles,
@@ -51,6 +37,24 @@ export default async function MembersPage() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
+      {error ? (
+        <div className="lg:col-span-3">
+          <Alert tone="danger" title="L'import n'a pas abouti">
+            <p>{error}</p>
+          </Alert>
+        </div>
+      ) : null}
+      {imported !== null ? (
+        <div className="lg:col-span-3">
+          <Alert tone="success" title="Import terminé">
+            <p>
+              {imported === 0 ? "Aucune nouvelle personne autorisée." : imported === 1 ? "1 personne autorisée." : `${imported} personnes autorisées.`}
+              {already > 0 ? ` ${already} ${already === 1 ? "était déjà autorisée et n'a pas été modifiée" : "étaient déjà autorisées et n'ont pas été modifiées"}.` : ""}
+            </p>
+            <p>L&apos;accès devient effectif à la première connexion Microsoft 365 de chaque personne, avec l&apos;adresse indiquée.</p>
+          </Alert>
+        </div>
+      ) : null}
       <div className="lg:col-span-2">
         <Card title={`Personnes autorisées (${members.length})`}>
           <ul className="divide-y divide-slate-200">
@@ -110,6 +114,45 @@ export default async function MembersPage() {
             <RoleFields roles={["enseignant"]} cycleIds={[]} cycles={cycles} />
             <SubmitButton>Autoriser</SubmitButton>
           </ActionForm>
+        </Card>
+        <Card title="Importer plusieurs personnes" id="import">
+          <ActionForm action={startListImportAction} className="space-y-3">
+            <Field
+              label="Liste d'adresses"
+              htmlFor="import-list"
+              required
+              hint={`Une personne par ligne : « adresse », « Nom <adresse> » ou « Nom ; adresse ». Une liste copiée depuis Outlook ou un tableur convient. ${IMPORT_MAX_ENTRIES} adresses au plus.`}
+            >
+              <textarea id="import-list" name="liste" className="input min-h-32 font-mono text-sm" required />
+            </Field>
+            <SubmitButton className="btn-secondary">Vérifier la liste</SubmitButton>
+          </ActionForm>
+          <p className="hint mt-2">Rien n&apos;est autorisé à cette étape : vous choisissez ensuite les personnes et leurs rôles.</p>
+          {microsoftReady ? (
+            <div className="mt-4 space-y-3 border-t border-slate-200 pt-4">
+              <p className="text-sm font-semibold text-slate-900">Depuis un groupe Microsoft 365</p>
+              <a className="btn-secondary" href="/api/auth/microsoft/annuaire">
+                Choisir parmi mes groupes
+              </a>
+              <form action="/api/auth/microsoft/annuaire" method="get" className="space-y-2">
+                <Field label="Ou chercher un groupe par son nom" htmlFor="import-search">
+                  <input id="import-search" name="recherche" className="input" minLength={2} maxLength={80} required />
+                </Field>
+                <button type="submit" className="btn-secondary">
+                  Chercher ce groupe
+                </button>
+              </form>
+              <p className="hint">
+                Microsoft vous demandera votre accord pour lire vos groupes. Cette lecture exige que l&apos;administrateur Microsoft 365 de
+                l&apos;établissement l&apos;ait autorisée pour l&apos;application (voir la documentation). N&apos;importez jamais un groupe
+                d&apos;élèves ou de familles.
+              </p>
+            </div>
+          ) : (
+            <p className="hint mt-4 border-t border-slate-200 pt-4">
+              L&apos;import depuis un groupe Microsoft 365 n&apos;est proposé que sur un serveur où la connexion Microsoft 365 est configurée.
+            </p>
+          )}
         </Card>
         <Alert tone="info" title="Comment l'accès est accordé">
           <p>
