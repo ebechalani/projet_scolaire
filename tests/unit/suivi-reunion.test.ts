@@ -232,15 +232,32 @@ describe("connecteur Gemini (service simulé, aucun appel vers Google)", () => {
     candidates: [{ content: { parts: [...extra, { text }] }, finishReason: "STOP" }],
   });
   const provider = () => new GeminiProvider(API_KEY, undefined, baseUrl);
+  // Liste des modèles renvoyée par le service simulé, et retard imposé à chaque type de demande.
+  const MODELS = {
+    models: [
+      { name: "models/gemini-flash-latest", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-2.5-flash", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-2.5-flash-lite", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-2.5-pro", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/embedding-flash", supportedGenerationMethods: ["embedContent"] },
+      { name: "models/flash <script>", supportedGenerationMethods: ["generateContent"] },
+    ],
+  };
+  let delay = { GET: 0, POST: 0 };
 
   beforeAll(async () => {
     server = createServer((req, res) => {
       let raw = "";
       req.on("data", (chunk) => (raw += chunk));
       req.on("end", () => {
+        const method = req.method === "GET" ? "GET" : "POST";
         requests.push({ url: req.url ?? "", headers: req.headers, body: JSON.parse(raw || "{}") });
-        res.writeHead(reply.status, { "content-type": "application/json" });
-        res.end(JSON.stringify(reply.body));
+        // La liste des modèles réussit dès que la clé est acceptée ; un refus (clé, région, quota) vaut pour toute demande.
+        const out = method === "GET" && (reply.status === 200 || reply.status === 404) ? { status: 200, body: MODELS } : reply;
+        setTimeout(() => {
+          res.writeHead(out.status, { "content-type": "application/json" });
+          res.end(JSON.stringify(out.body));
+        }, delay[method]);
       });
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -350,6 +367,44 @@ describe("connecteur Gemini (service simulé, aucun appel vers Google)", () => {
     }
     expect(requests.length).toBe(before);
     expect(geminiKeyProblem(API_KEY)).toBeNull();
+  });
+
+  it("l'essai dit où cela coince : liaison avec Google, ou modèle qui ne répond pas", async () => {
+    reply = { status: 200, body: answer("OK") };
+    const quick = () => new GeminiProvider(API_KEY, undefined, baseUrl, { contactMs: 150, pingMs: 150 });
+    try {
+      // 1. Google ne répond à rien : la liaison est en cause, et aucune rédaction n'est tentée.
+      delay = { GET: 600, POST: 0 };
+      let before = requests.length;
+      let result = await testAiConnection(quick());
+      expect(result).toMatchObject({ ok: false });
+      if (!result.ok) expect(result.message).toMatch(/^Google ne répond pas depuis le serveur .*liaison/);
+      expect(requests.slice(before).every((r) => !r.url.includes(":generateContent"))).toBe(true);
+
+      // 2. Google répond et accepte la clé, mais le modèle reste muet : d'autres modèles sont proposés.
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      delay = { GET: 0, POST: 600 };
+      before = requests.length;
+      result = await testAiConnection(quick());
+      expect(result).toMatchObject({ ok: false });
+      if (!result.ok) {
+        expect(result.message).toMatch(/joignable et accepte la clé, mais le modèle « gemini-flash-latest » n'a pas répondu/);
+        expect(result.message).toContain("gemini-2.5-flash, gemini-2.5-flash-lite");
+        // Ni le modèle courant, ni un modèle d'un autre usage, ni un nom douteux.
+        expect(result.message).not.toMatch(/gemini-2\.5-pro|embedding|script/);
+        expect(result.message).not.toContain(API_KEY);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    } finally {
+      delay = { GET: 0, POST: 0 };
+    }
+
+    // 3. Modèle inconnu : même aide au choix.
+    reply = { status: 404, body: { error: { code: 404, message: "models/x is not found", status: "NOT_FOUND" } } };
+    const result = await testAiConnection(provider());
+    expect(result).toMatchObject({ ok: false });
+    if (!result.ok) expect(result.message).toMatch(/n'existe pas ou n'est pas accessible.*gemini-2\.5-flash/);
+    reply = { status: 200, body: answer("OK") };
   });
 
   it("un serveur injoignable est distingué d'un refus, avec le seul code technique", async () => {

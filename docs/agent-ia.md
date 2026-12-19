@@ -66,7 +66,13 @@ Ce que répond l'essai, et quoi faire :
 | « La clé GEMINI_API_KEY n'est pas valide. » | Clé incomplète, supprimée ou d'un autre service | Même remède |
 | « Google refuse les appels venant de la région… » | Offre gratuite non proposée là où tourne le serveur | Offre payante, ou autre région dans `vercel.json` |
 | « Le quota de l'offre Gemini est atteint… » | Trop de demandes sur la période | Attendre ; l'application rédige sans IA entre-temps |
+| « Google ne répond pas depuis le serveur… la liaison… est en cause » | Aucune réponse de Google, avant même la vérification de la clé | Réessayer plus tard ; si cela dure, changer la région du serveur dans `vercel.json` |
+| « Google est joignable et accepte la clé, mais le modèle… n'a pas répondu » | Le modèle par défaut ne répond pas à cette clé | Renseigner `AI_MODEL` avec l'un des modèles que le message propose, puis redéployer |
 | « Le service Gemini est injoignable depuis le serveur… » | Panne réseau entre le serveur et Google | Réessayer plus tard |
+
+L'essai se fait en deux temps : il interroge d'abord Google sans rien faire
+rédiger (liaison et clé), puis demande un mot au modèle. Il ne transmet aucune
+donnée de l'établissement.
 
 `AI_MODEL` est facultatif. Sans lui, l'application utilise
 `gemini-flash-latest`, un alias que Google fait pointer vers son modèle
