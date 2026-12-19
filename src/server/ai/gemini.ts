@@ -56,6 +56,26 @@ export function explainGeminiFailure(httpStatus: number, status: string, message
   return `Gemini a refusé la demande (${status || httpStatus}).`;
 }
 
+/**
+ * Une clé recopiée à la main ou depuis un affichage masqué (« AIza…abcd ») porte
+ * souvent un espace, un retour à la ligne ou un caractère non ASCII : l'appel ne
+ * part alors même pas. Mieux vaut le dire que laisser croire à une panne.
+ */
+export function geminiKeyProblem(apiKey: string): string | null {
+  if (/^[\x21-\x7E]+$/.test(apiKey)) return null;
+  return "La clé GEMINI_API_KEY contient un caractère inattendu (espace, retour à la ligne, « … » ou « • ») : recopiez-la en entier avec le bouton de copie de Google AI Studio.";
+}
+
+/** Nature d'un échec réseau, limitée à un code technique sans donnée ni secret. */
+function networkFailure(error: unknown): GeminiError {
+  if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+    return new GeminiError("Le service Gemini n'a pas répondu dans le délai d'une minute.", "DELAI_DEPASSE");
+  }
+  const cause = error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
+  const code = typeof cause?.code === "string" && /^[A-Z0-9_]{3,40}$/.test(cause.code) ? cause.code : "";
+  return new GeminiError(`Le service Gemini est injoignable depuis le serveur${code ? ` (${code})` : ""}.`, "INJOIGNABLE");
+}
+
 type GenerateResponse = {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
   promptFeedback?: { blockReason?: string };
@@ -76,6 +96,8 @@ export class GeminiProvider implements AiProvider {
   }
 
   private async complete(system: string, user: string, json?: Record<string, unknown>): Promise<string> {
+    const keyProblem = geminiKeyProblem(this.apiKey);
+    if (keyProblem) throw new GeminiError(keyProblem, "CLE_MAL_FORMEE");
     let response: Response;
     try {
       response = await fetch(`${this.baseUrl}/models/${this.model}:generateContent`, {
@@ -90,8 +112,8 @@ export class GeminiProvider implements AiProvider {
         redirect: "error",
         signal: AbortSignal.timeout(60_000),
       });
-    } catch {
-      throw new GeminiError("Le service Gemini ne répond pas.", "INJOIGNABLE");
+    } catch (error) {
+      throw networkFailure(error);
     }
     const body = (await response.json().catch(() => null)) as GenerateResponse | null;
     if (!response.ok || !body) {

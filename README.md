@@ -267,7 +267,7 @@ les bases utilisées (`…_test`, `…_e2e`) sont distinctes de la base de trava
 | Suites de la réunion de relecture : circuit « vie scolaire (dates) → proviseur adjoint → personne nommée du service financier », vie scolaire limitée à ses cycles et sans accès hors de ses étapes, jamais de visa sur sa propre demande ; fiche à date à confirmer (dépôt, absence du calendrier, réalisation refusée, révision puis circuit relancé) ; événements (rattachement, références d'une autre école écartées, regroupement chronologique, brouillons réservés à leur équipe, isolation entre écoles jusque dans la base) ; programme et liste de contrôle avec et sans IA, données transmises ; connecteur Gemini contre un service **simulé en local** (clé dans un en-tête, réponse JSON, refus expliqués, repli sans IA) | `tests/unit/suivi-reunion.test.ts`, `tests/integration/suivi-reunion.test.ts` |
 | Scénarios 1 à 7 dans le navigateur : inscription, circuits, fiche, chevauchement, trois visas, documents, vérification, tâches, pièces, exports, liens directs entre écoles, période bloquée et dérogation, vie scolaire ; troisième lot : bilan, dépôt d'un média et droits, demande publiée par le service communication, statistiques, CSV, bilan annuel, duplication, archivage, liens directs refusés à l'école B ; import d'une liste collée de membres ; suites de la réunion (événement et circuit paramétrés depuis l'interface, fiche à date à confirmer, trois visas dans l'ordre, liste de contrôle acceptée en une fois, programme de l'événement, refus à l'école B) | `tests/e2e/parcours.spec.ts` |
 
-Dernière exécution : 236 tests unitaires et d'intégration et 7 parcours de
+Dernière exécution : 238 tests unitaires et d'intégration et 7 parcours de
 navigateur réussis, typage, analyse statique et compilation de production sans
 erreur.
 
@@ -438,7 +438,9 @@ Deuxième lot :
   n'apparaissent que si la connexion Microsoft est configurée.
 - **Connecteur Gemini** (Google) : écrit contre l'interface REST publique
   (`generateContent`), vérifié par des tests automatisés contre un service
-  **simulé en local** ; **jamais appelé pour de vrai**. Le nom de modèle par
+  **simulé en local** ; **aucune rédaction réelle vérifiée** (le service réel n'a
+  été sollicité qu'avec une clé volontairement fausse, pour lire son refus). Une
+  clé mal recopiée est signalée comme telle. Le nom de modèle par
   défaut, la disponibilité de l'offre gratuite depuis la région du serveur et
   ses quotas ne peuvent être confirmés que par l'essai de connexion, avec votre
   clé ([`docs/agent-ia.md`](docs/agent-ia.md)).
