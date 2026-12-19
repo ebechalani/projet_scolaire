@@ -12,7 +12,7 @@ import { displayField } from "@/domain/fiche-lecture";
 import { VISA_ROLES } from "@/domain/referentiel";
 import { proposeTasksLocally } from "@/domain/taches";
 import { generateEventProgramme, generateTasks, taskContext, testAiConnection } from "@/server/ai";
-import { GEMINI_DEFAULT_MODEL, GeminiProvider } from "@/server/ai/gemini";
+import { GEMINI_DEFAULT_MODEL, geminiKeyProblem, GeminiProvider } from "@/server/ai/gemini";
 
 const NO_BUDGET = computeBudget([], null);
 
@@ -334,6 +334,28 @@ describe("connecteur Gemini (service simulé, aucun appel vers Google)", () => {
   it("refuse un nom de modèle qui sortirait de l'adresse prévue", () => {
     expect(() => new GeminiProvider(API_KEY, "../../autre", baseUrl)).toThrow();
     expect(new GeminiProvider(API_KEY, "models/gemini-flash-latest", baseUrl).model).toBe("gemini-flash-latest");
+  });
+
+  it("une clé mal recopiée est signalée comme telle, sans qu'aucun appel ne parte", async () => {
+    const before = requests.length;
+    for (const key of ["AIza…abcd", "AIza••••abcd", "AIzaSy\nSUITE", "AIza Sy"]) {
+      expect(geminiKeyProblem(key)).toMatch(/caractère inattendu/);
+      const result = await testAiConnection(new GeminiProvider(key, undefined, baseUrl));
+      expect(result).toMatchObject({ ok: false });
+      if (!result.ok) {
+        expect(result.message).toMatch(/GEMINI_API_KEY contient un caractère inattendu/);
+        // Le message ne reprend jamais la valeur fautive.
+        expect(result.message).not.toContain("abcd");
+      }
+    }
+    expect(requests.length).toBe(before);
+    expect(geminiKeyProblem(API_KEY)).toBeNull();
+  });
+
+  it("un serveur injoignable est distingué d'un refus, avec le seul code technique", async () => {
+    const result = await testAiConnection(new GeminiProvider(API_KEY, undefined, "http://127.0.0.1:9/v1beta"));
+    expect(result).toMatchObject({ ok: false });
+    if (!result.ok) expect(result.message).toMatch(/^Le service Gemini est injoignable depuis le serveur/);
   });
 
   it("sans fournisseur configuré, l'essai de connexion le dit simplement", async () => {

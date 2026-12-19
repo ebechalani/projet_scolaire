@@ -3,7 +3,7 @@
 
 import { aiConfig, aiMisconfigured } from "../env";
 import { ClaudeProvider } from "./claude";
-import { GeminiError, GeminiProvider } from "./gemini";
+import { GeminiError, geminiKeyProblem, GeminiProvider } from "./gemini";
 import { documentPayload } from "./payload";
 import { renderTemplate, type DocumentFacts, type RewriteMode } from "@/domain/redaction";
 import { proposeTasksLocally, sanitizeProposal, type TaskProposal } from "@/domain/taches";
@@ -91,6 +91,8 @@ export function aiStatus(): AiStatus {
   let problem = aiMisconfigured();
   try {
     model = configuredProvider()?.model ?? null;
+    // Clé mal recopiée : signalée dès l'affichage de la page, sans attendre un essai.
+    if (config.provider === "gemini") problem ??= geminiKeyProblem(config.apiKey);
   } catch (error) {
     problem = error instanceof Error ? error.message : "Réglage de l'IA invalide.";
   }

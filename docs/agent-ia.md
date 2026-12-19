@@ -16,10 +16,12 @@ Deux connecteurs existent. Un seul est actif à la fois.
 > **État des vérifications.** Les deux connecteurs sont écrits et couverts par
 > des tests automatisés contre un service **simulé en local** (forme des
 > demandes, clé transmise dans un en-tête, lecture des réponses, messages
-> d'erreur, repli sans IA). **Aucun des deux n'a été appelé pour de vrai** :
-> aucune clé n'était disponible et les tests interdisent tout envoi externe.
-> Le premier essai réel se fait avec le bouton « Tester la connexion » décrit
-> plus bas.
+> d'erreur, repli sans IA). **Aucune rédaction réelle n'a été vérifiée** : aucune
+> clé n'était disponible et les tests interdisent tout envoi externe. Le service
+> réel de Gemini n'a été sollicité qu'une fois, à la main, avec une clé
+> volontairement fausse et sans aucune donnée : l'adresse répond et le refus
+> « clé non valide » est bien lu. Le premier essai réel se fait avec le bouton
+> « Tester la connexion » décrit plus bas.
 
 ## 1. Ce que reçoit le fournisseur
 
@@ -55,6 +57,16 @@ de l'application prend le relais.
    sont lues qu'au démarrage.
 5. Connectez-vous comme administrateur local, ouvrez *Paramètres → Agent IA*
    et cliquez sur **Tester la connexion**.
+
+Ce que répond l'essai, et quoi faire :
+
+| Message | Cause | Remède |
+|---|---|---|
+| « La clé GEMINI_API_KEY contient un caractère inattendu… » | Clé recopiée à la main, depuis un affichage masqué (« AIza…abcd ») ou avec un retour à la ligne | Dans Google AI Studio, utiliser le bouton de copie de la clé, la recoller dans Vercel, redéployer |
+| « La clé GEMINI_API_KEY n'est pas valide. » | Clé incomplète, supprimée ou d'un autre service | Même remède |
+| « Google refuse les appels venant de la région… » | Offre gratuite non proposée là où tourne le serveur | Offre payante, ou autre région dans `vercel.json` |
+| « Le quota de l'offre Gemini est atteint… » | Trop de demandes sur la période | Attendre ; l'application rédige sans IA entre-temps |
+| « Le service Gemini est injoignable depuis le serveur… » | Panne réseau entre le serveur et Google | Réessayer plus tard |
 
 `AI_MODEL` est facultatif. Sans lui, l'application utilise
 `gemini-flash-latest`, un alias que Google fait pointer vers son modèle
