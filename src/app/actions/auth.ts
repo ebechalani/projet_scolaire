@@ -39,5 +39,6 @@ export async function devLoginAction(formData: FormData): Promise<void> {
   });
   await setSessionCookie(token);
   const next = String(formData.get("suite") ?? "");
-  redirect(safePath(next, "/espaces"));
+  // Un seul établissement : entrée directe. Sinon l'accueil renvoie vers « Mon accès ».
+  redirect(safePath(next, "/accueil"));
 }

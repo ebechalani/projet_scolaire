@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/parametres/circuits", label: "Circuits de validation" },
   { href: "/parametres/calendrier", label: "Périodes du calendrier" },
   { href: "/parametres/modeles", label: "Modèles de tâches" },
+  { href: "/parametres/fiches", label: "Suppression de fiches" },
   { href: "/parametres/emails", label: "E-mails" },
   { href: "/parametres/ia", label: "Agent IA" },
 ];

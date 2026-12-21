@@ -14,13 +14,14 @@ async function connect(browser: Browser, name: string): Promise<Page> {
   await page.goto("/");
   await expect(page.getByText(/^Environnement de test local/)).toBeVisible();
   await page.getByRole("button", { name: new RegExp(name) }).click();
-  await page.waitForURL("**/espaces");
+  // Un seul établissement : entrée directe. Aucun (ou plusieurs) : page « Mon accès ».
+  await page.waitForURL(/\/(espaces|accueil)$/);
   return page;
 }
 
+/** Personne rattachée à un seul établissement : elle arrive sur l'accueil sans rien choisir. */
 async function enter(browser: Browser, name: string): Promise<Page> {
   const page = await connect(browser, name);
-  await page.getByRole("button", { name: /dans cet espace/ }).click();
   await page.waitForURL("**/accueil");
   return page;
 }
@@ -154,7 +155,7 @@ test("scénarios 3 à 7 : fiche, budget, chevauchement, circuit à trois visas, 
   await karim.getByRole("button", { name: "Se déconnecter" }).click();
   await karim.waitForURL((url) => url.pathname === "/");
   await karim.getByRole("button", { name: /Karim Haddad/ }).click();
-  await karim.waitForURL("**/espaces");
+  await karim.waitForURL("**/accueil");
   await karim.goto(`${dossierUrl}/validations`);
   await expect(karim.getByText("mercredi 10 février 2027", { exact: false }).first()).toBeVisible();
   await expect(karim.getByText("Version 2 — version en cours")).toBeVisible();
@@ -268,6 +269,7 @@ test("scénarios 3 à 7 : fiche, budget, chevauchement, circuit à trois visas, 
 
   // Même organisation Microsoft, mais aucune autorisation locale : aucun dossier.
   const paul = await connect(browser, "Paul Visiteur");
+  await paul.waitForURL("**/espaces");
   await expect(paul.getByText("Aucun établissement ne vous a autorisé")).toBeVisible();
   await paul.goto(dossierUrl);
   await paul.waitForURL("**/espaces");
@@ -767,4 +769,78 @@ test("suites de la réunion : circuit vie scolaire → proviseur adjoint → ser
   await expect(omar.getByText("Semaine de la francophonie")).toHaveCount(0);
   await omar.goto(url);
   await expect(omar.getByText("Lecture publique de contes")).toHaveCount(0);
+});
+
+test("entrée directe, suppression d'une fiche par l'administration et troisième logo", async ({ browser }) => {
+  // ── Un seul établissement : l'accueil s'ouvre sans passer par le choix de l'espace ──
+  const karim = await enter(browser, "Karim Haddad");
+  await expect(karim.getByRole("heading", { name: "Calendrier des actions" })).toBeVisible();
+  // La page « Mon accès » reste à portée de main depuis le menu.
+  await karim.getByRole("link", { name: "Mon accès" }).click();
+  await karim.waitForURL("**/espaces");
+  await expect(karim.getByRole("button", { name: "Continuer dans cet espace" })).toBeVisible();
+
+  // ── Une fiche créée par erreur ──────────────────────────────────────────────
+  await karim.goto("/fiches/nouvelle");
+  await karim.getByLabel("Intitulé de l'action").fill("Fiche créée par erreur");
+  await karim.getByRole("button", { name: "Créer le brouillon" }).click();
+  await karim.waitForURL(/\/fiches\/[0-9a-f-]{36}\/fiche/);
+  const erreurUrl = karim.url().replace(/\/fiche(\?.*)?$/, "");
+
+  // L'enseignant ne dispose pas de la suppression réservée à l'administration.
+  await karim.goto("/parametres/fiches");
+  await expect(karim.getByText("Accès réservé")).toBeVisible();
+  await expect(karim.getByRole("button", { name: "Supprimer définitivement" })).toHaveCount(0);
+
+  // ── L'administratrice la reconnaît dans la liste, sans pouvoir ouvrir le dossier ──
+  const nadine = await enter(browser, "Nadine Khoury");
+  expect((await nadine.request.get(erreurUrl)).status()).toBe(404);
+  await nadine.goto("/parametres");
+  await nadine.getByRole("link", { name: "Suppression de fiches" }).click();
+  await nadine.getByLabel("Rechercher un intitulé ou un organisateur").fill("créée par erreur");
+  await nadine.getByRole("button", { name: "Rechercher" }).click();
+  const ligne = nadine.locator("li", { hasText: "Fiche créée par erreur" }).first();
+  await expect(ligne.getByText("Karim Haddad")).toBeVisible();
+  await expect(ligne.getByText("Jamais déposée")).toBeVisible();
+  await ligne.getByText("Supprimer cette fiche").click();
+  await ligne.getByLabel(/Motif de la suppression/).fill("Doublon saisi par erreur.");
+  nadine.once("dialog", (dialog) => dialog.accept());
+  await ligne.getByRole("button", { name: "Supprimer définitivement" }).click();
+  await expect(nadine.getByText("Aucune fiche ne correspond à cette recherche.")).toBeVisible();
+  await expect(nadine.getByText(/Supprimée le .* par Nadine Khoury\. Motif : Doublon saisi par erreur\./)).toBeVisible();
+
+  // ── Pour l'organisateur : dossier disparu, notification avec le motif ───────
+  expect((await karim.request.get(erreurUrl)).status()).toBe(404);
+  await karim.goto("/fiches?vue=mes-fiches");
+  await expect(karim.getByRole("link", { name: "Fiche créée par erreur" })).toHaveCount(0);
+  await karim.goto("/notifications");
+  await expect(karim.getByText("Fiche supprimée : Fiche créée par erreur")).toBeVisible();
+  await expect(karim.getByText(/Motif : Doublon saisi par erreur\./)).toBeVisible();
+
+  // L'école B ne voit ni la liste ni le journal de l'école A.
+  const omar = await enter(browser, "Omar Fayad");
+  await omar.goto("/parametres/fiches");
+  await expect(omar.getByText("Fiche créée par erreur")).toHaveCount(0);
+  await expect(omar.getByText("Doublon saisi par erreur.")).toHaveCount(0);
+
+  // ── Troisième logo de l'en-tête des documents ───────────────────────────────
+  await nadine.goto("/parametres");
+  await nadine.locator("#logo-troisieme").setInputFiles({
+    name: "label.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"),
+  });
+  await nadine.getByRole("button", { name: "Enregistrer le troisième logo" }).click();
+  await expect(nadine.getByRole("img", { name: "Troisième logo de l'en-tête" })).toBeVisible();
+  expect((await nadine.request.get("/api/logo?emplacement=troisieme")).status()).toBe(200);
+  expect((await karim.request.get("/api/logo?emplacement=troisieme")).status()).toBe(200);
+  expect((await omar.request.get("/api/logo?emplacement=troisieme")).status()).toBe(404);
+  // Une fiche validée s'exporte avec cet en-tête.
+  for (const format of ["pdf", "docx"]) {
+    const exported = await karim.request.get(`${dossierUrl.replace("/fiches/", "/api/fiches/")}/export?format=${format}`);
+    expect(exported.status()).toBe(200);
+  }
+  await nadine.getByRole("button", { name: "Retirer le troisième logo" }).click();
+  await expect(nadine.getByText("Aucun troisième logo pour le moment.")).toBeVisible();
+  expect((await nadine.request.get("/api/logo?emplacement=troisieme")).status()).toBe(404);
 });

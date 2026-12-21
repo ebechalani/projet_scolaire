@@ -8,6 +8,7 @@ import { asActor } from "@/server/actor";
 import { requireActor } from "@/server/auth/session";
 import { AppError } from "@/server/errors";
 import { markRead } from "@/server/services/notifications";
+import { deleteProject } from "@/server/services/project-deletion";
 import { createDraft, deleteDraft, findConflicts, saveFiche, type Conflict } from "@/server/services/projects";
 import {
   cancelProject,
@@ -88,6 +89,23 @@ export async function deleteDraftAction(_state: ActionState, form: FormData): Pr
   const actor = await requireActor();
   const result = await act(() => asActor(actor, (db) => deleteDraft(db, actor, text(form, "projectId"))));
   if (result?.ok) redirect("/fiches?vue=mes-fiches");
+  return result;
+}
+
+/**
+ * Suppression définitive par l'administrateur local, avec motif. Depuis le
+ * dossier, la personne est ramenée à la liste : la page du dossier n'existe plus.
+ */
+export async function deleteProjectAction(_state: ActionState, form: FormData): Promise<ActionState> {
+  const actor = await requireActor();
+  const result = await act(async () => {
+    await asActor(actor, (db) => deleteProject(db, actor, text(form, "projectId"), text(form, "reason")));
+    return "Fiche supprimée définitivement.";
+  });
+  if (result?.ok) {
+    revalidatePath("/", "layout");
+    if (text(form, "from") === "dossier") redirect("/fiches");
+  }
   return result;
 }
 

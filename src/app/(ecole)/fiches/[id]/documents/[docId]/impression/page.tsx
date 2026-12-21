@@ -22,6 +22,10 @@ export default async function PrintPage({ params }: { params: Promise<{ id: stri
   if (!data) notFound();
   const { document, school } = data;
   const draft = document.status !== "finalise" || document.needsReview;
+  // Même règle de placement que les exports Word et PDF (voir headerLogos).
+  const threeLogos = school.hasPartnerLogo && school.hasThirdLogo;
+  const rightLogo = school.hasPartnerLogo ? "partenaire" : school.hasThirdLogo ? "troisieme" : null;
+  const contactLines = [school.address, [school.contactPhone, school.contactEmail].filter(Boolean).join(" · ")].filter(Boolean).join("\n");
 
   return (
     <div>
@@ -38,20 +42,40 @@ export default async function PrintPage({ params }: { params: Promise<{ id: stri
         </a>
       </div>
       <article className="mx-auto max-w-3xl bg-white p-10 text-slate-900 shadow-sm print:max-w-none print:p-0 print:shadow-none">
-        <header className="mb-8 flex items-center gap-4 border-b-2 pb-4" style={{ borderColor: school.brandColor }}>
-          {school.hasLogo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src="/api/logo" alt="" className="h-16 w-auto max-w-[10rem] object-contain" />
-          ) : null}
-          <div className="flex-1">
+        {threeLogos ? (
+          // Trois logos sur une ligne, le nom de l'établissement en dessous : même disposition que les exports.
+          <header className="mb-8 border-b-2 pb-4" style={{ borderColor: school.brandColor }}>
+            <div className="mb-3 grid grid-cols-3 items-center gap-4">
+              {school.hasLogo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src="/api/logo" alt="" className="h-16 w-auto max-w-full justify-self-start object-contain" />
+              ) : (
+                <span />
+              )}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/api/logo?emplacement=troisieme" alt="" className="h-16 w-auto max-w-full justify-self-center object-contain" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/api/logo?emplacement=partenaire" alt="" className="h-16 w-auto max-w-full justify-self-end object-contain" />
+            </div>
             <p className="text-xl font-bold">{school.name}</p>
-            <p className="whitespace-pre-line text-xs text-slate-600">{[school.address, [school.contactPhone, school.contactEmail].filter(Boolean).join(" · ")].filter(Boolean).join("\n")}</p>
-          </div>
-          {school.hasPartnerLogo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src="/api/logo?emplacement=partenaire" alt="" className="h-16 w-auto max-w-[14rem] object-contain" />
-          ) : null}
-        </header>
+            <p className="whitespace-pre-line text-xs text-slate-600">{contactLines}</p>
+          </header>
+        ) : (
+          <header className="mb-8 flex items-center gap-4 border-b-2 pb-4" style={{ borderColor: school.brandColor }}>
+            {school.hasLogo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src="/api/logo" alt="" className="h-16 w-auto max-w-[10rem] object-contain" />
+            ) : null}
+            <div className="flex-1">
+              <p className="text-xl font-bold">{school.name}</p>
+              <p className="whitespace-pre-line text-xs text-slate-600">{contactLines}</p>
+            </div>
+            {rightLogo ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`/api/logo?emplacement=${rightLogo}`} alt="" className="h-16 w-auto max-w-[14rem] object-contain" />
+            ) : null}
+          </header>
+        )}
         {draft ? (
           <p className="mb-6 border-2 border-dashed border-slate-500 px-3 py-2 text-center text-sm font-bold uppercase tracking-wide">
             Projet — {document.needsReview ? "document à revérifier" : "document non finalisé"}, ne pas diffuser

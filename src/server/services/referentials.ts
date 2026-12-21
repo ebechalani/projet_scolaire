@@ -108,7 +108,7 @@ const settingsSchema = z.object({
 
 export type SchoolSettings = z.output<typeof settingsSchema>;
 
-export async function getSchoolSettings(db: Db, actor: Actor): Promise<SchoolSettings & { hasLogo: boolean; hasPartnerLogo: boolean }> {
+export async function getSchoolSettings(db: Db, actor: Actor): Promise<SchoolSettings & { hasLogo: boolean; hasPartnerLogo: boolean; hasThirdLogo: boolean; logoVersion: number }> {
   const row = await db.one<{
     name: string;
     timezone: string;
@@ -119,9 +119,12 @@ export async function getSchoolSettings(db: Db, actor: Actor): Promise<SchoolSet
     address: string | null;
     has_logo: boolean;
     has_partner_logo: boolean;
+    has_third_logo: boolean;
+    updated_at: Date;
   }>(
     `select name, timezone, brand_color, reminder_delay_days, contact_email, contact_phone, address,
-            (logo_data is not null) as has_logo, (partner_logo_data is not null) as has_partner_logo
+            (logo_data is not null) as has_logo, (partner_logo_data is not null) as has_partner_logo,
+            (third_logo_data is not null) as has_third_logo, updated_at
        from schools where id = $1`,
     [actor.schoolId],
   );
@@ -135,6 +138,9 @@ export async function getSchoolSettings(db: Db, actor: Actor): Promise<SchoolSet
     address: row.address ?? "",
     hasLogo: row.has_logo,
     hasPartnerLogo: row.has_partner_logo,
+    hasThirdLogo: row.has_third_logo,
+    // Change à chaque enregistrement : ajouté à l'adresse des aperçus pour que le navigateur recharge l'image remplacée.
+    logoVersion: row.updated_at.getTime(),
   };
 }
 
@@ -170,14 +176,21 @@ export const LOGO_MAX_BYTES = 300 * 1024;
 /**
  * « principal » : logo de l'établissement (interface et documents).
  * « partenaire » : second logo, à droite de l'en-tête des documents (réseau, homologation).
+ * « troisieme » : troisième logo de l'en-tête, au centre quand les trois sont présents.
  */
-export const LOGO_SLOTS = ["principal", "partenaire"] as const;
+export const LOGO_SLOTS = ["principal", "partenaire", "troisieme"] as const;
 export type LogoSlot = (typeof LOGO_SLOTS)[number];
+
+/** Lit un emplacement reçu d'un formulaire ou d'une adresse : toute autre valeur désigne le logo principal. */
+export function parseLogoSlot(value: string | null | undefined): LogoSlot {
+  return (LOGO_SLOTS as readonly string[]).includes(value ?? "") ? (value as LogoSlot) : "principal";
+}
 
 /** Colonnes de chaque emplacement : noms fixes, jamais issus d'une saisie. */
 const LOGO_COLUMNS: Record<LogoSlot, { data: string; mime: string }> = {
   principal: { data: "logo_data", mime: "logo_mime" },
   partenaire: { data: "partner_logo_data", mime: "partner_logo_mime" },
+  troisieme: { data: "third_logo_data", mime: "third_logo_mime" },
 };
 
 /** Type réel de l'image, lu dans ses premiers octets : le type annoncé par le navigateur ne suffit pas. */

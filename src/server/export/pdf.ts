@@ -2,7 +2,7 @@
 
 import PDFDocument from "pdfkit";
 import type { ExportBlock, ExportCell, ExportDocument, ExportFormGroup } from "@/domain/export";
-import { fitLogo, type ExportLogo } from "./image";
+import { fitLogo, headerLogos, type ExportLogo } from "./image";
 
 type Pdf = PDFKit.PDFDocument;
 
@@ -243,7 +243,12 @@ function renderBlock(pdf: Pdf, block: ExportBlock): void {
   }
 }
 
-export function renderPdf(doc: ExportDocument, logo: ExportLogo | null, partnerLogo: ExportLogo | null = null): Promise<Buffer> {
+export function renderPdf(
+  doc: ExportDocument,
+  logo: ExportLogo | null,
+  partnerLogo: ExportLogo | null = null,
+  thirdLogo: ExportLogo | null = null,
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const pdf = new PDFDocument({ size: "A4", margin: 56, info: { Title: latin(doc.metaTitle ?? doc.title), Author: latin(doc.school.name) } });
     const chunks: Buffer[] = [];
@@ -255,25 +260,36 @@ export function renderPdf(doc: ExportDocument, logo: ExportLogo | null, partnerL
     const width = contentWidth(pdf);
     const brand = /^#[0-9a-f]{6}$/i.test(doc.school.brandColor) ? doc.school.brandColor : "#1d4ed8";
 
+    const slots = headerLogos(logo, partnerLogo, thirdLogo);
     let textLeft = left;
     const headerTop = pdf.y;
     let logoBottom = headerTop;
-    if (logo) {
-      const size = fitLogo(logo, 48, 150);
-      pdf.image(logo.data, left, headerTop, { width: size.width, height: size.height });
+    if (slots.left) {
+      const size = fitLogo(slots.left, 48, 150);
+      pdf.image(slots.left.data, left, headerTop, { width: size.width, height: size.height });
       textLeft = left + size.width + 14;
       logoBottom = headerTop + size.height;
     }
     // Second logo (réseau, partenaire) à droite, comme sur l'en-tête papier.
     let textRight = left + width;
-    if (partnerLogo) {
-      const size = fitLogo(partnerLogo, 48, 190);
-      pdf.image(partnerLogo.data, left + width - size.width, headerTop, { width: size.width, height: size.height });
+    if (slots.right) {
+      const size = fitLogo(slots.right, 48, slots.center ? 150 : 190);
+      pdf.image(slots.right.data, left + width - size.width, headerTop, { width: size.width, height: size.height });
       textRight = left + width - size.width - 14;
       logoBottom = Math.max(logoBottom, headerTop + size.height);
     }
+    let textTop = headerTop;
+    if (slots.center) {
+      // Trois logos sur une ligne : le nom de l'établissement passe en dessous, sur toute la largeur.
+      const size = fitLogo(slots.center, 48, 150);
+      pdf.image(slots.center.data, left + (width - size.width) / 2, headerTop, { width: size.width, height: size.height });
+      logoBottom = Math.max(logoBottom, headerTop + size.height);
+      textLeft = left;
+      textRight = left + width;
+      textTop = logoBottom + 8;
+    }
     const textWidth = Math.max(120, textRight - textLeft);
-    pdf.font("Helvetica-Bold").fontSize(16).fillColor(INK).text(latin(doc.school.name), textLeft, headerTop, { width: textWidth });
+    pdf.font("Helvetica-Bold").fontSize(16).fillColor(INK).text(latin(doc.school.name), textLeft, textTop, { width: textWidth });
     const contact = [doc.school.address, doc.school.contact].filter(Boolean).join("\n");
     if (contact) pdf.font("Helvetica").fontSize(9).fillColor(MUTED).text(latin(contact), textLeft, pdf.y, { width: textWidth });
     const ruleY = Math.max(pdf.y, logoBottom) + 8;

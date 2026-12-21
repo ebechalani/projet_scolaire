@@ -59,7 +59,7 @@ export default async function SchoolLayout({ children }: { children: ReactNode }
         school={{ name: actor.school.name, hasLogo: actor.school.hasLogo }}
         user={{ name: actor.displayName, roles: actor.roles.map((r) => ROLE_LABELS[r]).join(" · ") }}
         groups={groups}
-        canSwitch={several || Boolean(session?.identity.platformAdmin)}
+        canSwitch={several}
       />
       <main className="mx-auto w-full max-w-[84rem] px-4 py-6 sm:px-6 lg:px-10 lg:py-9">{children}</main>
     </div>

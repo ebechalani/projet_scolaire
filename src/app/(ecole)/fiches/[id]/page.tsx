@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { duplicateProjectAction } from "@/app/actions/archives";
-import { cancelAction, deleteDraftAction, realizeAction, revisionAction } from "@/app/actions/projects";
+import { cancelAction, deleteDraftAction, deleteProjectAction, realizeAction, revisionAction } from "@/app/actions/projects";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { ConflictList, MissingList, PeriodList } from "@/components/dossier-alerts";
 import { TaskProgressBar } from "@/components/task-card";
@@ -263,6 +263,27 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
               <SubmitButton className="btn-secondary" confirm="Créer un nouveau brouillon à partir de cette fiche ?">
                 Dupliquer ce projet
               </SubmitButton>
+            </ActionForm>
+          </Card>
+        ) : null}
+
+        {hasRole(actor, "admin") && !(access.isOrganizer && core.status === "brouillon" && core.currentVersion === 0) ? (
+          <Card title="Supprimer définitivement">
+            <ActionForm action={deleteProjectAction}>
+              <input type="hidden" name="projectId" value={id} />
+              <input type="hidden" name="from" value="dossier" />
+              <p className="mb-3 text-sm text-slate-700">
+                Réservé à l&apos;administration. Tout le dossier disparaît : versions, visas, budget, pièces, documents, tâches, bilan et médias.
+                Pour une action qui n&apos;aura pas lieu, préférez « Annuler l&apos;action », qui en garde la trace.
+              </p>
+              <Field label="Motif de la suppression" htmlFor="delete-reason" required hint="Consigné au journal de l'établissement et transmis à l'organisateur.">
+                <textarea id="delete-reason" name="reason" rows={2} className="input" required minLength={5} maxLength={500} />
+              </Field>
+              <div className="mt-2">
+                <SubmitButton className="btn-danger" confirm="Supprimer définitivement cette fiche et tout son dossier ? Cette opération est irréversible.">
+                  Supprimer la fiche
+                </SubmitButton>
+              </div>
             </ActionForm>
           </Card>
         ) : null}

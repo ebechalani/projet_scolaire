@@ -19,7 +19,7 @@ import {
   saveRefItem,
   saveSchoolYear,
   setLogo,
-  type LogoSlot,
+  parseLogoSlot,
   updateSchoolSettings,
 } from "@/server/services/referentials";
 import { deleteRule, saveRule, type RuleInput } from "@/server/services/workflow-config";
@@ -51,8 +51,8 @@ export async function saveSettingsAction(_s: ActionState, form: FormData): Promi
 }
 
 export async function logoAction(_s: ActionState, form: FormData): Promise<ActionState> {
-  // Emplacement : logo de l'établissement, ou second logo de l'en-tête des documents.
-  const slot: LogoSlot = text(form, "slot") === "partenaire" ? "partenaire" : "principal";
+  // Emplacement : logo de l'établissement, second ou troisième logo de l'en-tête des documents.
+  const slot = parseLogoSlot(text(form, "slot"));
   if (text(form, "remove") === "1") return settings("Logo retiré.", (db, actor) => setLogo(db, actor, null, slot));
   const file = form.get("logo");
   return settings("Logo enregistré.", async (db, actor) => {
