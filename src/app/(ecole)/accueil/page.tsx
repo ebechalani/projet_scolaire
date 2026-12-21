@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon, type IconName } from "@/components/icons";
 import { Alert, Card, Empty, PageHeader, StatusBadge } from "@/components/ui";
 import {
   addDays,
@@ -39,9 +40,9 @@ const VIEW_LABELS: Record<View, string> = { mois: "Mois", semaine: "Semaine", li
 const BUSY_THRESHOLD = 3;
 
 const KIND_STYLE: Record<CalendarKind, { symbol: string; className: string; short: string }> = {
-  confirme: { symbol: "✓", className: "border-solid border-emerald-600 bg-emerald-50 text-emerald-950", short: "Confirmé" },
-  previsionnel: { symbol: "◔", className: "border-dashed border-blue-600 bg-blue-50 text-blue-950", short: "Prévisionnel" },
-  brouillon: { symbol: "✎", className: "border-dotted border-slate-500 bg-slate-50 text-slate-800", short: "Brouillon" },
+  confirme: { symbol: "✓", className: "border-solid border-emerald-300 border-l-emerald-600 bg-emerald-50 text-emerald-950", short: "Confirmé" },
+  previsionnel: { symbol: "◔", className: "border-dashed border-blue-400 border-l-blue-600 bg-blue-50 text-blue-950", short: "Prévisionnel" },
+  brouillon: { symbol: "✎", className: "border-dotted border-slate-400 border-l-slate-500 bg-white text-slate-800", short: "Brouillon" },
 };
 
 function slot(event: CalendarEvent, day: string): string {
@@ -76,9 +77,9 @@ function EventChip({ event, day, detailed = false }: { event: CalendarEvent; day
       {detailed ? <span className="mt-0.5 block text-xs opacity-90">{description}</span> : null}
     </>
   );
-  const className = `block rounded border-2 px-1.5 py-1 text-xs leading-snug ${style.className}`;
+  const className = `block rounded-md border border-l-[3px] px-2 py-1 text-xs leading-snug ${style.className}`;
   return event.canOpen ? (
-    <Link href={`/fiches/${event.id}`} prefetch={false} title={description} className={`${className} hover:brightness-95`}>
+    <Link href={`/fiches/${event.id}`} prefetch={false} title={description} className={`${className} transition-shadow hover:shadow-raised`}>
       {body}
     </Link>
   ) : (
@@ -164,14 +165,24 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     view === "semaine" ? `Semaine du ${formatDateLong(weekDays[0])} au ${formatDateLong(weekDays[6])}` : formatMonthYear(year, month);
 
   // Sans choix explicite : grille du mois sur grand écran, liste sur petit écran.
-  const ON = "border-brand bg-brand text-white";
-  const OFF = "border-slate-300 bg-white text-slate-800";
+  const ON = "bg-white text-slate-900 shadow-xs";
+  const OFF = "text-slate-600 hover:text-slate-900";
   const pillClass = (v: View) => {
     if (explicitView) return explicitView === v ? ON : OFF;
-    if (v === "mois") return `${OFF} md:border-brand md:bg-brand md:text-white`;
-    if (v === "liste") return `${ON} md:border-slate-300 md:bg-white md:text-slate-800`;
+    if (v === "mois") return `${OFF} md:bg-white md:text-slate-900 md:shadow-xs`;
+    if (v === "liste") return `${ON} md:bg-transparent md:text-slate-600 md:shadow-none`;
     return OFF;
   };
+  const COUNTER_ICONS: Record<Exclude<ListView, "toutes">, IconName> = {
+    "mes-fiches": "file",
+    "a-valider": "inbox",
+    "en-cours": "clock",
+    "a-completer": "edit",
+    validees: "check",
+  };
+  // Un compteur qui appelle une action de ma part se détache des autres.
+  const needsMe = (v: Exclude<ListView, "toutes">) => (v === "a-valider" || v === "a-completer") && counts[v] > 0;
+  const hasFilters = Object.values(filters).some(Boolean);
 
   const agendaDays = (view === "semaine" ? weekDays : weeks.flat().filter((d) => d >= monthStart && d <= monthEnd)).filter((d) => byDay.has(d));
   const urgent = [
@@ -189,10 +200,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       ) : (
         agendaDays.map((day) => (
           <section key={day} aria-label={formatDateLong(day)}>
-            <h3 className="mb-1.5 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
+            <h3 className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
               <span className="first-letter:uppercase">{formatDateLong(day)}</span>
-              {day === today ? <span className="rounded bg-brand px-1.5 py-0.5 text-xs font-bold text-white">Aujourd&apos;hui</span> : null}
-              {isBusy(day) ? <span className="rounded border border-amber-500 bg-amber-50 px-1.5 py-0.5 text-xs font-semibold text-amber-900">⚠ Journée chargée</span> : null}
+              {day === today ? <span className="rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold text-white">Aujourd&apos;hui</span> : null}
+              {isBusy(day) ? <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 ring-1 ring-inset ring-amber-500/40">⚠ Journée chargée</span> : null}
             </h3>
             {periodsOn(day).length > 0 ? <div className="mb-1.5 space-y-1">{periodsOn(day).map((p) => periodMark(p, true))}</div> : null}
             <ul className="space-y-1.5">
@@ -222,17 +233,27 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         }
       />
 
-      <section aria-label="Mes compteurs" className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+      <section aria-label="Mes compteurs" className="mb-7 grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
         {counterViews.map((v) => (
-          <Link key={v} href={`/fiches?vue=${v}`} className="card block p-3 hover:border-brand">
-            <span className="block text-2xl font-bold text-slate-900">{counts[v]}</span>
-            <span className="block text-sm text-slate-700">{LIST_VIEW_LABELS[v]}</span>
+          <Link key={v} href={`/fiches?vue=${v}`} className={`card group flex items-center gap-3.5 p-4 transition-shadow hover:shadow-raised ${needsMe(v) ? "border-amber-300" : ""}`}>
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${needsMe(v) ? "bg-amber-100 text-amber-800" : "bg-brand-soft text-brand"}`}>
+              <Icon name={COUNTER_ICONS[v]} />
+            </span>
+            <span className="min-w-0">
+              <span className="block font-display text-2xl font-bold leading-none text-slate-900">{counts[v]}</span>
+              <span className="mt-1.5 block text-[13px] leading-snug text-slate-600 group-hover:text-slate-900">{LIST_VIEW_LABELS[v]}</span>
+            </span>
           </Link>
         ))}
-        <Link href="/taches" className={`card block p-3 hover:border-brand ${tasks.late > 0 ? "border-red-300" : ""}`}>
-          <span className="block text-2xl font-bold text-slate-900">{tasks.open}</span>
-          <span className="block text-sm text-slate-700">
-            Mes tâches{tasks.late > 0 ? <span className="font-semibold text-red-800"> · {tasks.late} en retard</span> : null}
+        <Link href="/taches" className={`card group flex items-center gap-3.5 p-4 transition-shadow hover:shadow-raised ${tasks.late > 0 ? "border-red-300" : ""}`}>
+          <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tasks.late > 0 ? "bg-red-100 text-red-800" : "bg-brand-soft text-brand"}`}>
+            <Icon name="checklist" />
+          </span>
+          <span className="min-w-0">
+            <span className="block font-display text-2xl font-bold leading-none text-slate-900">{tasks.open}</span>
+            <span className="mt-1.5 block text-[13px] leading-snug text-slate-600 group-hover:text-slate-900">
+              Mes tâches{tasks.late > 0 ? <span className="font-semibold text-red-800"> · {tasks.late} en retard</span> : null}
+            </span>
           </span>
         </Link>
       </section>
@@ -260,33 +281,33 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <Card
         title={<span className="inline-block first-letter:uppercase">{periodTitle}</span>}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href={href({ date: previous })} className="btn-secondary" aria-label="Période précédente">
-              ← Précédent
+          <div className="flex items-center gap-1.5">
+            <Link href={href({ date: previous })} className="btn-secondary px-2.5" aria-label="Période précédente" title="Période précédente">
+              <Icon name="arrowLeft" className="h-4 w-4" />
             </Link>
             <Link href={href({ date: "" })} className="btn-secondary">
               Aujourd&apos;hui
             </Link>
-            <Link href={href({ date: following })} className="btn-secondary" aria-label="Période suivante">
-              Suivant →
+            <Link href={href({ date: following })} className="btn-secondary px-2.5" aria-label="Période suivante" title="Période suivante">
+              <Icon name="arrowRight" className="h-4 w-4" />
             </Link>
           </div>
         }
       >
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <nav aria-label="Vue du calendrier" className="flex gap-1">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <nav aria-label="Vue du calendrier" className="inline-flex gap-1 rounded-lg bg-slate-100 p-1">
             {(Object.keys(VIEW_LABELS) as View[]).map((v) => (
               <Link
                 key={v}
                 href={href({ vue: v })}
                 aria-current={explicitView === v ? "page" : undefined}
-                className={`rounded-md border px-3 py-1.5 text-sm font-medium ${pillClass(v)}`}
+                className={`rounded-md px-3.5 py-1.5 text-sm font-semibold transition-colors ${pillClass(v)}`}
               >
                 {VIEW_LABELS[v]}
               </Link>
             ))}
           </nav>
-          <form action="/accueil" className="flex flex-wrap items-end gap-2 text-sm">
+          <form action="/accueil" className="flex flex-wrap items-end gap-2 text-sm [&_.input]:py-1.5 [&_.label]:mb-1 [&_.label]:text-xs [&_.label]:text-slate-600">
             {explicitView ? <input type="hidden" name="vue" value={explicitView} /> : null}
             {get("date") ? <input type="hidden" name="date" value={get("date")} /> : null}
             <label>
@@ -346,9 +367,14 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 ))}
               </select>
             </label>
-            <button type="submit" className="btn-secondary">
+            <button type="submit" className="btn-secondary py-1.5">
               Filtrer
             </button>
+            {hasFilters ? (
+              <Link href={href({ niveau: "", classe: "", type: "", etat: "", evenement: "" })} className="px-1 py-1.5 text-sm font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900">
+                Effacer
+              </Link>
+            ) : null}
           </form>
         </div>
 
@@ -359,37 +385,42 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             {/* Sur petit écran, l'agenda remplace la grille tant qu'aucune vue n'est choisie. */}
             <div className={explicitView ? "hidden" : "md:hidden"}>{agenda}</div>
             <div className={explicitView ? "overflow-x-auto" : "hidden md:block"}>
-              <table className="w-full min-w-[840px] table-fixed border-collapse text-sm">
+              <table className="w-full min-w-[840px] table-fixed border-separate border-spacing-0 overflow-hidden rounded-lg border border-slate-200 text-sm">
                 <thead>
                   <tr>
-                    {JOURS_COURTS.map((j) => (
-                      <th key={j} scope="col" className="border border-slate-200 bg-slate-50 px-2 py-1.5 text-left text-xs font-semibold uppercase text-slate-600">
+                    {JOURS_COURTS.map((j, i) => (
+                      <th key={j} scope="col" className={`border-b border-slate-200 bg-slate-50 px-2.5 py-2 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500 ${i > 0 ? "border-l" : ""}`}>
                         {j}
                       </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {(view === "semaine" ? [weekDays] : weeks).map((week) => (
+                  {(view === "semaine" ? [weekDays] : weeks).map((week, row, rows) => (
                     <tr key={week[0]}>
-                      {week.map((day) => {
+                      {week.map((day, column) => {
                         const outside = view === "mois" && (day < monthStart || day > monthEnd);
                         const dayEvents = byDay.get(day) ?? [];
                         return (
-                          <td key={day} className={`h-28 border border-slate-200 p-1 align-top ${outside ? "bg-slate-50 text-slate-400" : "bg-white"}`}>
+                          <td
+                            key={day}
+                            className={`group h-28 border-slate-200 p-1.5 align-top ${column > 0 ? "border-l" : ""} ${row < rows.length - 1 ? "border-b" : ""} ${
+                              outside ? "bg-slate-50/80 text-slate-400" : day === today ? "bg-brand-soft" : column >= 5 ? "bg-slate-50/50" : "bg-white"
+                            }`}
+                          >
                             <div className="mb-1 flex items-center justify-between gap-1">
-                              <span className={`text-xs font-semibold ${day === today ? "rounded bg-brand px-1.5 py-0.5 text-white" : ""}`}>
+                              <span className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-semibold ${day === today ? "bg-brand text-white" : ""}`}>
                                 <span className="sr-only">{formatDateLong(day)}</span>
                                 <span aria-hidden="true">{parseIso(day).getUTCDate()}</span>
                               </span>
                               {canCreate ? (
                                 <Link
                                   href={`/fiches/nouvelle?date=${day}`}
-                                  className="rounded px-1.5 text-sm font-bold text-slate-500 hover:bg-slate-100 hover:text-brand"
+                                  className="flex h-6 w-6 items-center justify-center rounded-md text-slate-300 transition-colors hover:bg-brand hover:text-white focus-visible:text-brand group-hover:text-slate-500"
                                   title={`Nouvelle fiche action le ${formatDateLong(day)}`}
                                   aria-label={`Nouvelle fiche action le ${formatDateLong(day)}`}
                                 >
-                                  +
+                                  <Icon name="plus" className="h-3.5 w-3.5" />
                                 </Link>
                               ) : null}
                             </div>
@@ -413,17 +444,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </>
         )}
 
-        <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-slate-700">
-          <span className="font-semibold">Légende :</span>
+        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-4 text-xs text-slate-600">
+          <span className="eyebrow">Légende</span>
           {(Object.keys(KIND_STYLE) as CalendarKind[]).map((k) => (
-            <span key={k} className={`rounded border-2 px-1.5 py-0.5 ${KIND_STYLE[k].className}`}>
+            <span key={k} className={`rounded-md border border-l-[3px] px-2 py-0.5 ${KIND_STYLE[k].className}`}>
               <span aria-hidden="true">{KIND_STYLE[k].symbol} </span>
               {CALENDAR_KIND_LABELS[k]}
             </span>
           ))}
+          <span className="rounded-md bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">⚠ Période sensible : alerte au dépôt</span>
+          <span className="rounded-md bg-red-100 px-2 py-0.5 font-semibold text-red-900">⊘ Période bloquée : dépôt empêché sauf dérogation</span>
           <span>⚠ Journée chargée : au moins {BUSY_THRESHOLD} actions le même jour (repère indicatif).</span>
-          <span className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900">⚠ Période sensible : alerte au dépôt</span>
-          <span className="rounded bg-red-100 px-1.5 py-0.5 font-semibold text-red-900">⊘ Période bloquée : dépôt empêché sauf dérogation</span>
         </div>
       </Card>
 

@@ -33,7 +33,7 @@ export default async function FichesPage({ searchParams }: { searchParams: Promi
           ) : null
         }
       />
-      <nav aria-label="Listes de fiches" className="mb-4 flex flex-wrap gap-2">
+      <nav aria-label="Listes de fiches" className="mb-5 flex flex-wrap gap-2">
         {VIEWS.map((v) => {
           const active = v === view;
           return (
@@ -41,10 +41,12 @@ export default async function FichesPage({ searchParams }: { searchParams: Promi
               key={v}
               href={`/fiches?vue=${v}`}
               aria-current={active ? "page" : undefined}
-              className={`rounded-full border px-3 py-1.5 text-sm font-medium ${active ? "border-brand bg-brand text-white" : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"}`}
+              className={`pill ${active ? "pill-active" : ""}`}
             >
               {LIST_VIEW_LABELS[v]}
-              {v !== "toutes" ? <span className="ml-1.5 font-bold">{counts[v]}</span> : null}
+              {v !== "toutes" ? (
+                <span className={`rounded-full px-1.5 text-xs font-bold leading-5 ${active ? "bg-white/20" : "bg-slate-100 text-slate-700"}`}>{counts[v]}</span>
+              ) : null}
             </Link>
           );
         })}
@@ -68,36 +70,36 @@ export default async function FichesPage({ searchParams }: { searchParams: Promi
           <Empty>{search ? "Aucune fiche ne correspond à cette recherche." : "Aucune fiche dans cette liste."}</Empty>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="text-xs uppercase text-slate-500">
+            <table className="data-table w-full min-w-[720px] text-left text-sm">
+              <thead>
                 <tr>
-                  <th className="py-2 pr-4">Action</th>
-                  <th className="py-2 pr-4">Date et public</th>
-                  <th className="py-2 pr-4">Statut</th>
-                  <th className="py-2 pr-4">Prochaine action</th>
-                  <th className="py-2">Responsable</th>
+                  <th className="w-[30%] pr-4">Action</th>
+                  <th className="pr-4">Date et public</th>
+                  <th className="pr-4">Statut</th>
+                  <th className="pr-4">Prochaine action</th>
+                  <th>Responsable</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200">
+              <tbody className="divide-y divide-slate-100">
                 {items.map((p) => (
                   <tr key={p.id} className="align-top">
                     <td className="py-3 pr-4">
-                      <Link href={`/fiches/${p.id}`} prefetch={false} className="link">
+                      <Link href={`/fiches/${p.id}`} prefetch={false} className="row-link">
                         {p.title || "(sans titre)"}
                       </Link>
-                      <p className="text-xs text-slate-600">
+                      <p className="mt-0.5 text-xs text-slate-600">
                         {p.actionType ? ACTION_TYPE_LABELS[p.actionType] : "Type à préciser"} · {p.organizerName}
                       </p>
                     </td>
                     <td className="py-3 pr-4">
                       {p.period || <span className="text-slate-500">Date à préciser</span>}
-                      {p.classNames.length > 0 ? <p className="text-xs text-slate-600">{p.classNames.join(", ")}</p> : null}
+                      {p.classNames.length > 0 ? <p className="mt-0.5 text-xs text-slate-600">{p.classNames.join(", ")}</p> : null}
                     </td>
                     <td className="py-3 pr-4">
                       <StatusBadge label={p.statusLabel} />
                     </td>
-                    <td className="py-3 pr-4">{p.nextAction}</td>
-                    <td className="py-3">{p.responsible}</td>
+                    <td className="py-3 pr-4 text-slate-700">{p.nextAction}</td>
+                    <td className="whitespace-nowrap py-3 text-slate-700">{p.responsible}</td>
                   </tr>
                 ))}
               </tbody>

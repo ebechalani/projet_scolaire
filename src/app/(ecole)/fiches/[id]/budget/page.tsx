@@ -37,8 +37,8 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
         {fiche.budgetStatus === "chiffre" ? (
           <>
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[560px] text-left text-sm">
-                <thead className="text-xs uppercase text-slate-500">
+              <table className="data-table w-full min-w-[560px] text-left text-sm">
+                <thead>
                   <tr>
                     <th className="py-2 pr-4">Libellé</th>
                     <th className="py-2 pr-4 text-right">Montant</th>
@@ -107,8 +107,8 @@ export default async function BudgetPage({ params }: { params: Promise<{ id: str
           ) : finance.lines.length === 0 ? (
             <Empty>Le service financier n&apos;a encore rien saisi pour ce dossier.</Empty>
           ) : (
-            <table className="w-full text-left text-sm">
-              <thead className="text-xs uppercase text-slate-500">
+            <table className="data-table w-full text-left text-sm">
+              <thead>
                 <tr>
                   <th className="py-2 pr-4">Libellé</th>
                   <th className="py-2 pr-4">Nature</th>

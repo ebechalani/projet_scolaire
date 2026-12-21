@@ -34,8 +34,8 @@ function BreakdownTable({ title, lines, note, first }: { title: string; lines: B
   return (
     <Card title={title}>
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="text-xs uppercase text-slate-500">
+        <table className="data-table w-full text-left text-sm">
+          <thead>
             <tr>
               <th scope="col" className="py-1.5 pr-3">{first}</th>
               <th scope="col" className="py-1.5 pr-3 text-right">Proposées</th>
@@ -104,7 +104,7 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
         }
       />
 
-      <details className="card mb-6" open={active > 0}>
+      <details className="card mb-6 px-5 py-3.5" open={active > 0}>
         <summary className="cursor-pointer text-sm font-semibold text-slate-900">Filtres{active > 0 ? ` (${active} actif${active > 1 ? "s" : ""})` : ""}</summary>
         <div className="mt-4">
           <ProjectFiltersForm
@@ -146,8 +146,8 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
               <p className="text-sm text-slate-700">Aucun budget chiffré parmi ces fiches.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] text-left text-sm">
-                  <thead className="text-xs uppercase text-slate-500">
+                <table className="data-table w-full min-w-[560px] text-left text-sm">
+                  <thead>
                     <tr>
                       <th scope="col" className="py-1.5 pr-3">Devise et périmètre</th>
                       <th scope="col" className="py-1.5 pr-3 text-right">Établissement</th>
@@ -224,8 +224,8 @@ export default async function StatisticsPage({ searchParams }: { searchParams: P
 
           <Card title={`Détail des fiches accessibles (${projects.length})`}>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left text-sm">
-                <thead className="text-xs uppercase text-slate-500">
+              <table className="data-table w-full min-w-[760px] text-left text-sm">
+                <thead>
                   <tr>
                     <th scope="col" className="py-2 pr-4">Action</th>
                     <th scope="col" className="py-2 pr-4">Date et public</th>

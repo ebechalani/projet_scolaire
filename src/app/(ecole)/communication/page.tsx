@@ -86,10 +86,10 @@ export default async function CommunicationPage({ searchParams }: { searchParams
               key={s || "toutes"}
               href={s ? `/communication?etat=${s}` : "/communication"}
               aria-current={active ? "page" : undefined}
-              className={`rounded-full border px-3 py-1.5 text-sm font-medium ${active ? "border-brand bg-brand text-white" : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"}`}
+              className={`pill ${active ? "pill-active" : ""}`}
             >
               {s ? COMM_STATUS_LABELS[s] : "Toutes"}
-              <span className="ml-1.5 font-bold">{s ? count(s) : requests.length}</span>
+              <span className={`rounded-full px-1.5 text-xs font-bold leading-5 ${active ? "bg-white/20" : "bg-slate-100 text-slate-700"}`}>{s ? count(s) : requests.length}</span>
             </Link>
           );
         })}

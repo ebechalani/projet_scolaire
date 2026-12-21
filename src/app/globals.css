@@ -5,9 +5,24 @@
   --brand: #1d4ed8;
 }
 
+/*
+ * Toutes les teintes d'accent dérivent de la couleur de l'établissement : en
+ * changer dans Paramètres recolore le menu, les boutons et les repères.
+ */
 @theme inline {
   --color-brand: var(--brand);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --color-brand-strong: color-mix(in oklab, var(--brand) 84%, black);
+  --color-brand-soft: color-mix(in oklab, var(--brand) 8%, white);
+  --color-brand-tint: color-mix(in oklab, var(--brand) 16%, white);
+  --color-brand-ink: color-mix(in oklab, var(--brand) 70%, #0b1120);
+  --color-sidebar: color-mix(in oklab, var(--brand) 26%, #0b1120);
+  --color-sidebar-line: color-mix(in oklab, var(--brand) 34%, #1e293b);
+  --color-sidebar-accent: color-mix(in oklab, var(--brand) 45%, white);
+  --color-paper: #f4f5f8;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.05);
+  --shadow-raised: 0 4px 12px rgb(15 23 42 / 0.08), 0 1px 3px rgb(15 23 42 / 0.06);
 }
 
 html {
@@ -15,53 +30,145 @@ html {
 }
 
 body {
-  background: #f1f5f9;
+  background: var(--color-paper);
   color: #0f172a;
   font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
 }
 
 :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--brand) 60%, white);
+  outline: 3px solid color-mix(in srgb, var(--brand) 55%, white);
   outline-offset: 2px;
 }
 
-.input {
-  @apply block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30 disabled:bg-slate-100 disabled:text-slate-500;
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--brand);
+  width: 1rem;
+  height: 1rem;
 }
 
-.label {
-  @apply mb-1 block text-sm font-medium text-slate-800;
+summary {
+  cursor: pointer;
 }
 
-.hint {
-  @apply mt-1 text-xs text-slate-600;
+/* Sélecteur de fichier : le bouton natif reprend l'allure des boutons secondaires. */
+input[type="file"] {
+  font-size: 0.875rem;
+  color: #475569;
+  max-width: 100%;
+}
+input[type="file"]::file-selector-button {
+  margin-right: 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: white;
+  padding: 0.4rem 0.8rem;
+  font: inherit;
+  font-weight: 600;
+  color: #0f172a;
+  cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
 }
 
-.btn-primary,
-.btn-secondary,
-.btn-danger,
-.btn-ghost {
-  @apply inline-flex items-center justify-center gap-2 rounded-md border border-transparent px-3.5 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+/* Barre de progression : piste claire, remplissage à la couleur de l'établissement. */
+progress.progress {
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  border: 0;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: #e2e8f0;
+  appearance: none;
+  -webkit-appearance: none;
 }
-.btn-primary {
-  @apply bg-brand text-white hover:brightness-110;
+progress.progress::-webkit-progress-bar {
+  background: #e2e8f0;
 }
-.btn-secondary {
-  @apply border-slate-300 bg-white text-slate-800 hover:bg-slate-50;
+progress.progress::-webkit-progress-value {
+  background: var(--brand);
+  border-radius: 9999px;
 }
-.btn-danger {
-  @apply border-red-300 bg-white text-red-700 hover:bg-red-50;
-}
-.btn-ghost {
-  @apply text-slate-700 hover:bg-slate-100;
+progress.progress::-moz-progress-bar {
+  background: var(--brand);
+  border-radius: 9999px;
 }
 
-.card {
-  @apply rounded-lg border border-slate-200 bg-white shadow-sm;
-}
+/* Dans la couche « components » : une classe utilitaire posée à côté garde le dernier mot. */
+@layer components {
+  .input {
+    @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs transition-colors placeholder:text-slate-400 hover:border-slate-400 focus:border-brand focus:outline-none focus:ring-3 focus:ring-brand/20 disabled:bg-slate-100 disabled:text-slate-500;
+  }
 
-.link {
-  @apply font-medium text-brand underline underline-offset-2 hover:no-underline;
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-slate-800;
+  }
+
+  .hint {
+    @apply mt-1.5 text-xs leading-relaxed text-slate-600;
+  }
+
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger,
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-transparent px-3.5 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+  }
+  .btn-primary {
+    @apply bg-brand text-white shadow-xs hover:bg-brand-strong;
+  }
+  .btn-secondary {
+    @apply border-slate-300 bg-white text-slate-800 shadow-xs hover:border-slate-400 hover:bg-slate-50;
+  }
+  .btn-danger {
+    @apply border-red-300 bg-white text-red-700 shadow-xs hover:bg-red-50;
+  }
+  .btn-ghost {
+    @apply text-slate-700 hover:bg-slate-100;
+  }
+
+  .card {
+    @apply rounded-xl border border-slate-200 bg-white shadow-card;
+  }
+
+  .link {
+    @apply font-medium text-brand-ink underline decoration-brand/35 underline-offset-[3px] transition-colors hover:text-brand hover:decoration-brand;
+  }
+
+  /* Intitulé cliquable d'une ligne de liste : le soulignement n'apparaît qu'au survol. */
+  .row-link {
+    @apply font-semibold text-slate-900 underline decoration-transparent underline-offset-[3px] transition-colors hover:text-brand hover:decoration-brand;
+  }
+
+  /* Tableaux de données : en-têtes discrets, lignes qui réagissent au survol. */
+  .data-table thead th {
+    @apply border-b border-slate-200 pb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500;
+  }
+  .data-table tbody tr {
+    @apply transition-colors hover:bg-slate-50/80;
+  }
+
+  /* Onglets en pastilles (listes de fiches, sous-menus). */
+  .pill {
+    @apply inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 hover:text-slate-900;
+  }
+  .pill-active {
+    @apply border-brand bg-brand text-white shadow-xs hover:border-brand hover:text-white;
+  }
+
+  /* Petite étiquette de rubrique, au-dessus d'un groupe d'éléments. */
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500;
+  }
 }
 
 @media print {

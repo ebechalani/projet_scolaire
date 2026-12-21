@@ -916,37 +916,59 @@ export function FicheForm({
         </div>
       ) : null}
 
-      <div className="sticky top-0 z-10 -mx-4 mb-4 border-b border-slate-200 bg-slate-100/95 px-4 py-2 backdrop-blur">
+      <div className="sticky top-0 z-10 mb-5 rounded-xl border border-slate-200 bg-white/95 px-4 py-2.5 shadow-card backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p role="status" aria-live="polite" className={`text-sm font-medium ${saveState === "error" ? "text-red-800" : saveState === "saved" ? "text-emerald-800" : "text-slate-700"}`}>
-            <span aria-hidden="true">{saveState === "saved" ? "✓ " : saveState === "error" ? "⚠ " : "… "}</span>
-            {statusText}
-            {saveState === "error" && saveError ? ` (${saveError})` : ""}
+          <p
+            role="status"
+            aria-live="polite"
+            className={`flex items-center gap-2 text-sm font-medium ${saveState === "error" ? "text-red-800" : saveState === "saved" ? "text-emerald-800" : "text-slate-700"}`}
+          >
+            <span
+              aria-hidden="true"
+              className={`inline-block h-2 w-2 rounded-full ${saveState === "error" ? "bg-red-600" : saveState === "saved" ? "bg-emerald-500" : "animate-pulse bg-amber-400"}`}
+            />
+            <span>
+              {statusText}
+              {saveState === "error" && saveError ? ` (${saveError})` : ""}
+            </span>
           </p>
-          <button type="button" className="btn-secondary" onClick={() => void saveNow()} disabled={saveState === "saving"}>
-            {saveState === "error" ? "Réessayer l'enregistrement" : "Enregistrer"}
-          </button>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs text-slate-500 sm:inline">
+              Rubrique {index + 1} sur {FORM_STEPS.length}
+            </span>
+            <button type="button" className="btn-secondary" onClick={() => void saveNow()} disabled={saveState === "saving"}>
+              {saveState === "error" ? "Réessayer l'enregistrement" : "Enregistrer"}
+            </button>
+          </div>
+        </div>
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+          <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${((index + 1) / FORM_STEPS.length) * 100}%` }} />
         </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-4">
         <nav aria-label="Rubriques de la fiche" className="lg:col-span-1">
-          <ol className="flex gap-1 overflow-x-auto lg:flex-col">
+          <ol className="flex gap-1 overflow-x-auto pb-1 lg:sticky lg:top-24 lg:flex-col lg:gap-0.5 lg:pb-0">
             {FORM_STEPS.map((s, i) => {
               const count = s.key === "recapitulatif" ? 0 : missing.filter((m) => m.step === s.key).length;
+              const current = s.key === step;
               return (
                 <li key={s.key} className="shrink-0">
                   <button
                     type="button"
                     onClick={() => goTo(s.key)}
-                    aria-current={s.key === step ? "step" : undefined}
-                    className={`flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-sm font-medium ${s.key === step ? "border-brand bg-white text-slate-900" : "border-transparent text-slate-700 hover:bg-white"}`}
+                    aria-current={current ? "step" : undefined}
+                    className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors ${current ? "bg-white text-slate-900 shadow-card" : "text-slate-600 hover:bg-white/70 hover:text-slate-900"}`}
                   >
-                    <span>
-                      {i + 1}. {s.label}
+                    <span
+                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${current ? "bg-brand text-white" : i < index ? "bg-brand-tint text-brand-ink" : "bg-slate-200 text-slate-600"}`}
+                    >
+                      {i + 1}
+                      <span className="sr-only">.</span>
                     </span>
+                    <span className="min-w-0 flex-1">{s.label}</span>
                     {showMissing && count > 0 ? (
-                      <span className="rounded-full border border-amber-400 bg-amber-50 px-1.5 text-xs font-bold text-amber-900" title={`${count} point(s) à compléter`}>
+                      <span className="rounded-full bg-amber-100 px-1.5 text-xs font-bold text-amber-900 ring-1 ring-inset ring-amber-300" title={`${count} point(s) à compléter`}>
                         {count}
                         <span className="sr-only"> à compléter</span>
                       </span>
@@ -958,12 +980,15 @@ export function FicheForm({
           </ol>
         </nav>
 
-        <section className="card p-5 lg:col-span-3" aria-labelledby="titre-rubrique">
-          <h2 id="titre-rubrique" className="mb-4 text-lg font-semibold text-slate-900">
-            {index + 1}. {FORM_STEPS[index].label}
+        <section className="card p-5 sm:p-7 lg:col-span-3" aria-labelledby="titre-rubrique">
+          <p className="eyebrow">
+            Rubrique {index + 1} sur {FORM_STEPS.length}
+          </p>
+          <h2 id="titre-rubrique" className="mb-5 mt-1 text-xl font-semibold text-slate-900">
+            {FORM_STEPS[index].label}
           </h2>
           {sections[step]}
-          <div className="mt-6 flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-4">
+          <div className="mt-8 flex flex-wrap justify-between gap-2 border-t border-slate-100 pt-5">
             {index > 0 ? (
               <button type="button" className="btn-secondary" onClick={() => goTo(FORM_STEPS[index - 1].key)}>
                 ← {FORM_STEPS[index - 1].label}

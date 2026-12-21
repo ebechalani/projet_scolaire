@@ -561,6 +561,23 @@ src/components/     composants d'interface
 tests/              unitaires, intégration (base réelle), navigateur
 ```
 
+### Interface
+
+- **Navigation** : menu latéral regroupé en trois blocs (travail courant,
+  suivi, espace personnel), repliable derrière un bouton « Menu » sur
+  téléphone. `src/components/app-nav.tsx`.
+- **Couleur de l'établissement** : toutes les teintes d'accent (menu, boutons,
+  repères, barres de progression) dérivent de la couleur réglée dans
+  *Paramètres → Établissement*. Les jetons sont dans `src/app/globals.css`.
+- **Polices** : Inter (texte) et Plus Jakarta Sans (titres), téléchargées à la
+  compilation par `next/font` puis servies par l'application elle-même :
+  aucun appel à un service tiers depuis le navigateur des utilisateurs.
+- **Icônes** : jeu de pictogrammes interne (`src/components/icons.tsx`), sans
+  dépendance.
+- **Exports Word et PDF de la fiche action** : la mise en page reste calquée
+  sur le modèle de fiche de l'établissement ; elle n'est pas concernée par
+  l'habillage de l'application.
+
 ## Réglages retenus par défaut (tous réversibles)
 
 Le cahier des charges laissait ces points ouverts ; ils se modifient sans
