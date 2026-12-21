@@ -25,8 +25,8 @@ export default async function PlatformPage() {
             <Empty>Aucune demande pour le moment.</Empty>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="text-xs uppercase text-slate-500">
+              <table className="data-table w-full text-left text-sm">
+                <thead>
                   <tr>
                     <th className="py-2 pr-4">Établissement</th>
                     <th className="py-2 pr-4">Demandeur</th>

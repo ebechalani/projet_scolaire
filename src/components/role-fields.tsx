@@ -6,12 +6,14 @@ export function RoleFields({ roles, cycleIds, cycles }: { roles: Role[]; cycleId
     <>
       <fieldset>
         <legend className="label">Rôles</legend>
-        <div className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-          {ROLES.map((role) => (
-            <label key={role} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="roles" value={role} defaultChecked={roles.includes(role)} /> {ROLE_LABELS[role]}
-            </label>
-          ))}
+        <div className="@container">
+          <div className="grid gap-x-4 gap-y-1.5 @sm:grid-cols-2">
+            {ROLES.map((role) => (
+              <label key={role} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="roles" value={role} defaultChecked={roles.includes(role)} /> {ROLE_LABELS[role]}
+              </label>
+            ))}
+          </div>
         </div>
       </fieldset>
       <fieldset>

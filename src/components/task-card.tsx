@@ -42,41 +42,43 @@ export function TaskFields({
   idPrefix: string;
 }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-6">
-      <label className="sm:col-span-6">
-        <span className="label">Intitulé</span>
-        <input name="title" className="input" required minLength={3} maxLength={200} defaultValue={defaults?.title ?? ""} />
-      </label>
-      <label className="sm:col-span-6">
-        <span className="label">Précisions</span>
-        <textarea name="description" className="input" rows={2} maxLength={2000} defaultValue={defaults?.description ?? ""} />
-      </label>
-      <label className="sm:col-span-2">
-        <span className="label">Responsable</span>
-        <select name="assigneeId" className="input" defaultValue={defaults?.assigneeId ?? ""} id={`${idPrefix}-responsable`}>
-          <option value="">À désigner</option>
-          {members.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="sm:col-span-2">
-        <span className="label">Échéance</span>
-        <input type="date" name="dueDate" className="input" defaultValue={defaults?.dueDate ?? ""} />
-      </label>
-      <label className="sm:col-span-2">
-        <span className="label">Validateur (si nécessaire)</span>
-        <select name="validatorId" className="input" defaultValue={defaults?.validatorId ?? ""}>
-          <option value="">Aucun</option>
-          {members.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </label>
+    <div className="@container">
+      <div className="grid gap-3 @md:grid-cols-6">
+        <label className="@md:col-span-6">
+          <span className="label">Intitulé</span>
+          <input name="title" className="input" required minLength={3} maxLength={200} defaultValue={defaults?.title ?? ""} />
+        </label>
+        <label className="@md:col-span-6">
+          <span className="label">Précisions</span>
+          <textarea name="description" className="input" rows={2} maxLength={2000} defaultValue={defaults?.description ?? ""} />
+        </label>
+        <label className="@md:col-span-2">
+          <span className="label">Responsable</span>
+          <select name="assigneeId" className="input" defaultValue={defaults?.assigneeId ?? ""} id={`${idPrefix}-responsable`}>
+            <option value="">À désigner</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="@md:col-span-2">
+          <span className="label">Échéance</span>
+          <input type="date" name="dueDate" className="input" defaultValue={defaults?.dueDate ?? ""} />
+        </label>
+        <label className="@md:col-span-2">
+          <span className="label">Validateur (si nécessaire)</span>
+          <select name="validatorId" className="input" defaultValue={defaults?.validatorId ?? ""}>
+            <option value="">Aucun</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
     </div>
   );
 }
@@ -223,7 +225,7 @@ export function TaskProgressBar({ progress }: { progress: { total: number; done:
           </span>
         ) : null}
       </p>
-      <progress className="mt-1 h-2 w-full" value={progress.done} max={progress.total} aria-label="Progression des tâches" />
+      <progress className="progress mt-2" value={progress.done} max={progress.total} aria-label="Progression des tâches" />
     </div>
   );
 }

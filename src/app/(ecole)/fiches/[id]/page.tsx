@@ -131,10 +131,31 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
           />
           {fiche.objectifs ? (
             <div className="mt-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Objectifs de l&apos;action</h3>
+              <h3 className="eyebrow">Objectifs de l&apos;action</h3>
               <p className="mt-1 whitespace-pre-line text-sm text-slate-900">{fiche.objectifs}</p>
             </div>
           ) : null}
+        </Card>
+
+        <Card
+          title="Dernières étapes"
+          actions={
+            <Link href={`/fiches/${id}/validations`} className="link text-sm">
+              Voir tout l&apos;historique
+            </Link>
+          }
+        >
+          <ol className="relative space-y-4 border-l border-slate-200 pl-5 text-sm">
+            {dossier.events.slice(0, 5).map((e) => (
+              <li key={e.id} className="relative">
+                <span aria-hidden="true" className="absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-brand ring-1 ring-brand-tint" />
+                <p className="text-xs text-slate-500">
+                  {formatInstant(e.createdAt, tz)} · {e.actorName}
+                </p>
+                <p className="mt-0.5 text-slate-800">{e.message}</p>
+              </li>
+            ))}
+          </ol>
         </Card>
       </div>
 
@@ -246,22 +267,6 @@ export default async function SynthesisPage({ params }: { params: Promise<{ id: 
           </Card>
         ) : null}
 
-        <Card title="Dernières étapes">
-          <ol className="space-y-2 text-sm">
-            {dossier.events.slice(0, 5).map((e) => (
-              <li key={e.id}>
-                <span className="text-xs text-slate-500">{formatInstant(e.createdAt, tz)}</span>
-                <br />
-                {e.message} <span className="text-slate-600">— {e.actorName}</span>
-              </li>
-            ))}
-          </ol>
-          <p className="mt-3 text-sm">
-            <Link href={`/fiches/${id}/validations`} className="link">
-              Voir tout l&apos;historique
-            </Link>
-          </p>
-        </Card>
       </div>
     </div>
   );
