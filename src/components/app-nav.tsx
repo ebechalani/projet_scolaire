@@ -113,15 +113,13 @@ export function AppNav({
             </div>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            {canSwitch ? (
-              <Link
-                href="/espaces"
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-white/90 hover:bg-white/10 focus-visible:outline-white"
-              >
-                <Icon name="swap" className="h-4 w-4" />
-                Changer d&apos;espace
-              </Link>
-            ) : null}
+            <Link
+              href="/espaces"
+              className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-white/20 px-3 py-1.5 text-xs font-semibold text-white/90 hover:bg-white/10 focus-visible:outline-white"
+            >
+              <Icon name={canSwitch ? "swap" : "user"} className="h-4 w-4" />
+              {canSwitch ? "Changer d'espace" : "Mon accès"}
+            </Link>
             <form action={logoutAction} className="flex-1">
               <button
                 type="submit"

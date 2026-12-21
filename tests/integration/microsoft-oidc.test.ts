@@ -158,8 +158,8 @@ describe("connexion OpenID Connect (émetteur simulé)", () => {
   });
 
   it("n'accepte que des chemins internes comme page de retour", async () => {
-    expect((await beginLogin("https://exemple.malveillant")).pending.next).toBe("/espaces");
-    expect((await beginLogin("//exemple.malveillant")).pending.next).toBe("/espaces");
+    expect((await beginLogin("https://exemple.malveillant")).pending.next).toBe("/accueil");
+    expect((await beginLogin("//exemple.malveillant")).pending.next).toBe("/accueil");
     expect((await beginLogin("/fiches")).pending.next).toBe("/fiches");
   });
 });

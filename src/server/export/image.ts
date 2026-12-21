@@ -41,3 +41,17 @@ export function fitLogo(logo: ExportLogo, maxHeight: number, maxWidth: number): 
   const ratio = Math.min(maxHeight / logo.height, maxWidth / logo.width);
   return { width: Math.round(logo.width * ratio), height: Math.round(logo.height * ratio) };
 }
+
+/**
+ * Place des logos dans l'en-tête : le logo de l'établissement à gauche, le
+ * second à droite. Le troisième va au centre quand les deux autres côtés sont
+ * pris, sinon il occupe le côté resté libre à droite.
+ */
+export function headerLogos(
+  logo: ExportLogo | null,
+  partnerLogo: ExportLogo | null,
+  thirdLogo: ExportLogo | null,
+): { left: ExportLogo | null; center: ExportLogo | null; right: ExportLogo | null } {
+  if (partnerLogo && thirdLogo) return { left: logo, center: thirdLogo, right: partnerLogo };
+  return { left: logo, center: null, right: partnerLogo ?? thirdLogo };
+}

@@ -21,7 +21,7 @@ import {
   WidthType,
 } from "docx";
 import type { ExportBlock, ExportCell, ExportDocument, ExportFormGroup } from "@/domain/export";
-import { fitLogo, type ExportLogo } from "./image";
+import { fitLogo, headerLogos, type ExportLogo } from "./image";
 
 const FONT = "Calibri";
 const MARGIN = 1134;
@@ -148,13 +148,24 @@ function logoRun(logo: ExportLogo, maxHeight: number, maxWidth: number, descript
   return new ImageRun({ type: logo.type, data: logo.data, transformation: fitLogo(logo, maxHeight, maxWidth), altText: { name: "Logo", description, title: "Logo" } });
 }
 
-export async function renderDocx(doc: ExportDocument, logo: ExportLogo | null, partnerLogo: ExportLogo | null = null): Promise<Buffer> {
+export async function renderDocx(
+  doc: ExportDocument,
+  logo: ExportLogo | null,
+  partnerLogo: ExportLogo | null = null,
+  thirdLogo: ExportLogo | null = null,
+): Promise<Buffer> {
   const color = /^#[0-9a-f]{6}$/i.test(doc.school.brandColor) ? doc.school.brandColor.slice(1) : "1D4ED8";
   const children: (Paragraph | Table)[] = [];
 
-  if (partnerLogo) {
-    // Deux logos face à face, comme sur l'en-tête papier : tableau sans bordure.
-    const widths = columnWidths([0.5, 0.5]);
+  const slots = headerLogos(logo, partnerLogo, thirdLogo);
+  if (slots.right || slots.center) {
+    // Logos face à face, comme sur l'en-tête papier : tableau sans bordure, deux ou trois colonnes.
+    const cells: { logo: ExportLogo | null; alignment: (typeof AlignmentType)[keyof typeof AlignmentType]; description: string; maxWidth: number }[] = [
+      { logo: slots.left, alignment: AlignmentType.LEFT, description: `Logo — ${doc.school.name}`, maxWidth: slots.center ? 180 : 200 },
+      ...(slots.center ? [{ logo: slots.center, alignment: AlignmentType.CENTER, description: "Troisième logo de l'en-tête", maxWidth: 180 }] : []),
+      { logo: slots.right, alignment: AlignmentType.RIGHT, description: partnerLogo ? "Second logo de l'en-tête" : "Troisième logo de l'en-tête", maxWidth: slots.center ? 180 : 240 },
+    ];
+    const widths = columnWidths(cells.map(() => 1 / cells.length));
     children.push(
       new Table({
         width: { size: CONTENT_WIDTH, type: WidthType.DXA },
@@ -163,18 +174,14 @@ export async function renderDocx(doc: ExportDocument, logo: ExportLogo | null, p
         borders: TableBorders.NONE,
         rows: [
           new TableRow({
-            children: [
-              new TableCell({
-                width: { size: widths[0], type: WidthType.DXA },
-                verticalAlign: VerticalAlign.CENTER,
-                children: [new Paragraph({ children: logo ? [logoRun(logo, 64, 200, `Logo — ${doc.school.name}`)] : [] })],
-              }),
-              new TableCell({
-                width: { size: widths[1], type: WidthType.DXA },
-                verticalAlign: VerticalAlign.CENTER,
-                children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [logoRun(partnerLogo, 64, 240, "Second logo de l'en-tête")] })],
-              }),
-            ],
+            children: cells.map(
+              (cell, i) =>
+                new TableCell({
+                  width: { size: widths[i], type: WidthType.DXA },
+                  verticalAlign: VerticalAlign.CENTER,
+                  children: [new Paragraph({ alignment: cell.alignment, children: cell.logo ? [logoRun(cell.logo, 64, cell.maxWidth, cell.description)] : [] })],
+                }),
+            ),
           }),
         ],
       }),

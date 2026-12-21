@@ -84,8 +84,16 @@ async function discover(config: MicrosoftConfig): Promise<Discovered> {
   return discovered;
 }
 
+/**
+ * Page d'arrivée après la connexion. Une personne rattachée à un seul
+ * établissement utilisable y entre directement ; sans espace actif (aucun
+ * établissement, ou plusieurs entre lesquels choisir), la page d'accueil
+ * renvoie d'elle-même vers « Mon accès ».
+ */
+export const DEFAULT_LANDING = "/accueil";
+
 function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return "/espaces";
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return DEFAULT_LANDING;
   return next;
 }
 

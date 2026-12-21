@@ -51,7 +51,7 @@ export default async function SchoolSettingsPage() {
       <Card title="Logo">
         {s.hasLogo ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src="/api/logo" alt={`Logo de ${s.name}`} className="mb-3 max-h-24 w-auto" />
+          <img src={`/api/logo?v=${s.logoVersion}`} alt={`Logo de ${s.name}`} className="mb-3 max-h-24 w-auto" />
         ) : (
           <p className="mb-3 text-sm text-slate-600">Aucun logo pour le moment.</p>
         )}
@@ -68,32 +68,69 @@ export default async function SchoolSettingsPage() {
           </ActionForm>
         ) : null}
       </Card>
-      <Card title="Second logo de l'en-tête des documents">
-        <p className="mb-3 text-sm text-slate-700">
-          Facultatif. Il se place à droite de l&apos;en-tête des fiches et des documents imprimés ou exportés (réseau, partenaire, homologation).
-          Pour afficher plusieurs logos côte à côte, réunissez-les dans une seule image.
-        </p>
-        {s.hasPartnerLogo ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src="/api/logo?emplacement=partenaire" alt="Second logo de l'en-tête" className="mb-3 max-h-24 w-auto" />
-        ) : (
-          <p className="mb-3 text-sm text-slate-600">Aucun second logo pour le moment.</p>
-        )}
-        <ActionForm action={logoAction} className="space-y-3">
-          <input type="hidden" name="slot" value="partenaire" />
-          <Field label="Fichier image" htmlFor="logo-partenaire" hint="PNG ou JPEG de préférence (une image WebP s'affiche à l'écran mais n'est pas reprise dans les exports Word et PDF), 300 Ko au maximum.">
-            <input id="logo-partenaire" name="logo" type="file" accept="image/png,image/jpeg,image/webp" className="block w-full text-sm" />
-          </Field>
-          <SubmitButton>Enregistrer le second logo</SubmitButton>
-        </ActionForm>
-        {s.hasPartnerLogo ? (
-          <ActionForm action={logoAction} className="mt-3">
-            <input type="hidden" name="slot" value="partenaire" />
-            <input type="hidden" name="remove" value="1" />
-            <SubmitButton className="btn-danger">Retirer le second logo</SubmitButton>
-          </ActionForm>
-        ) : null}
-      </Card>
+      <HeaderLogoCard
+        title="Second logo de l'en-tête des documents"
+        slot="partenaire"
+        present={s.hasPartnerLogo}
+        version={s.logoVersion}
+        ordinal="second"
+        intro="Facultatif. Il se place à droite de l'en-tête des fiches et des documents imprimés ou exportés (réseau, partenaire, homologation)."
+      />
+      <HeaderLogoCard
+        title="Troisième logo de l'en-tête des documents"
+        slot="troisieme"
+        present={s.hasThirdLogo}
+        version={s.logoVersion}
+        ordinal="troisième"
+        intro="Facultatif. Avec les deux autres logos, il se place au centre de l'en-tête et le nom de l'établissement passe en dessous ; sans second logo, il prend la place de droite."
+      />
     </div>
+  );
+}
+
+/** Carte d'un logo d'en-tête facultatif : aperçu, dépôt, retrait. */
+function HeaderLogoCard({
+  title,
+  slot,
+  present,
+  version,
+  ordinal,
+  intro,
+}: {
+  title: string;
+  slot: "partenaire" | "troisieme";
+  present: boolean;
+  version: number;
+  ordinal: string;
+  intro: string;
+}) {
+  return (
+    <Card title={title}>
+      <p className="mb-3 text-sm text-slate-700">{intro}</p>
+      {present ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={`/api/logo?emplacement=${slot}&v=${version}`} alt={`${ordinal === "second" ? "Second" : "Troisième"} logo de l'en-tête`} className="mb-3 max-h-24 w-auto" />
+      ) : (
+        <p className="mb-3 text-sm text-slate-600">Aucun {ordinal} logo pour le moment.</p>
+      )}
+      <ActionForm action={logoAction} className="space-y-3">
+        <input type="hidden" name="slot" value={slot} />
+        <Field
+          label="Fichier image"
+          htmlFor={`logo-${slot}`}
+          hint="PNG ou JPEG de préférence (une image WebP s'affiche à l'écran mais n'est pas reprise dans les exports Word et PDF), 300 Ko au maximum."
+        >
+          <input id={`logo-${slot}`} name="logo" type="file" accept="image/png,image/jpeg,image/webp" className="block w-full text-sm" />
+        </Field>
+        <SubmitButton>Enregistrer le {ordinal} logo</SubmitButton>
+      </ActionForm>
+      {present ? (
+        <ActionForm action={logoAction} className="mt-3">
+          <input type="hidden" name="slot" value={slot} />
+          <input type="hidden" name="remove" value="1" />
+          <SubmitButton className="btn-danger">Retirer le {ordinal} logo</SubmitButton>
+        </ActionForm>
+      ) : null}
+    </Card>
   );
 }
